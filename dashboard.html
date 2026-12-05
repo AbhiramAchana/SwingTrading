@@ -51,6 +51,7 @@ th{color:#b6c3cf;font-size:.9rem}td:first-child{font-weight:700}
 <label>DP charge per modeled sell ₹ <input id="dp" type="number" min="0" value="20"></label>
 <label>Exit mode <select id="exit-mode"><option value="fixed">Fixed target + day 10</option><option value="hybrid">Partial T1 + EMA trail</option></select></label></div>
 <p id="pnl" role="status"></p><p id="exit-detail"></p><p id="flags"></p>
+<button id="day-plan" type="button" disabled>Open intraday lab for this stock</button>
 <div class="controls"><button id="track" disabled>Track simulated position</button><button id="untrack" disabled>Remove tracked position</button></div>
 <p id="heat"></p>
 <div class="controls"><a id="company" href="https://www.screener.in/" target="_blank" rel="noopener">Open Screener.in</a></div>
@@ -58,8 +59,16 @@ th{color:#b6c3cf;font-size:.9rem}td:first-child{font-weight:700}
 <details class="panel" id="intraday">
 <summary>NSE intraday lab</summary>
 <p>Replay long opening-range breakouts on five-minute NSE cash-equity bars. Regular sessions only. Use the official exchange calendar to verify session dates.</p>
+<form class="controls" id="day-symbol-form">
+<label>NSE ticker <input id="day-symbol" type="search" placeholder="e.g. RELIANCE" maxlength="28" required></label>
+<button id="day-load" type="submit">Load five-minute bars</button>
+<label><input id="day-refresh" type="checkbox"> Refresh every minute while open</label>
+</form>
+<p id="day-source" role="status"></p>
+<details><summary>Import bars from another provider</summary>
 <p>Load a CSV with <code>symbol,timestamp,open,high,low,close,volume</code>. Timestamps mark bar openings in IST, for example <code>2026-12-04T09:15:00+05:30</code>. Files stay in this browser.</p>
 <input id="intraday-file" type="file" accept=".csv,text/csv" aria-label="Five-minute NSE bars CSV">
+</details>
 <div class="controls">
 <label>Risk per setup ₹ <input id="day-risk" type="number" min="1" value="500"></label>
 <label>Position cap ₹ <input id="day-cap" type="number" min="1" value="25000"></label>
@@ -137,6 +146,7 @@ el('track').onclick=()=>{if(selected && eligible){tracked[selected.ticker]=eligi
 el('untrack').onclick=()=>{if(selected){delete tracked[selected.ticker];saveTracked();}};
 function showPlan(r) {
   selected = r;
+  el("day-plan").disabled = false;
   el("company").href = "https://www.screener.in/company/" + encodeURIComponent(r.ticker) + "/";
   const instruction={Watch:'Watch for a move through',Triggered:'Signal already triggered at',Extended:'Extended beyond'};
   el('levels').textContent = r.ticker+' · '+r.quality+'. '+instruction[r.status]+' ₹'+num(r.trigger)+'. Maximum modeled chase ₹'+num(r.max_chase)+'. Stop ₹'+num(r.stop)+'. ATR(14) ₹'+num(r.atr)+'. Overhead resistance '+(r.resistance==null?'unavailable':'₹'+num(r.resistance))+'.';
@@ -156,6 +166,10 @@ function render() {
   el('exclusions').replaceChildren(...Object.entries(data.exclusions).map(([reason,symbols])=>{
     const p=document.createElement('p');p.textContent=reason+' ('+symbols.length+'): '+symbols.join(', ');return p;
   }));
+  if (data.replay_error) {
+    el('validation').hidden = false;
+    el('metrics-backtest').textContent = 'Replay unavailable. '+data.replay_error;
+  }
   if (data.backtest) {
     el('validation').hidden=false;
     el('metrics-backtest').replaceChildren(...Object.entries(data.backtest).map(([mode,results])=>{
@@ -201,8 +215,80 @@ function render() {
 ['setup','status','quality','search','sort'].forEach(id => el(id).addEventListener('input',render));
 ['capital','risk-pct','cost','fill','dp','exit-mode'].forEach(id => el(id).addEventListener('input',size));
 let intradayRows;
+let pendingBars;
+let loadedSymbol;
+let dataRevision = 0;
+const daySource = el('day-source');
+const daySymbol = el('day-symbol');
+const dayRefresh = el('day-refresh');
+
+async function loadBars(symbol) {
+  if (location.protocol === 'file:') {
+    daySource.textContent = 'Open the localhost or Vercel dashboard to load market data.';
+    return;
+  }
+  dataRevision += 1;
+  pendingBars?.abort();
+  const request = new AbortController();
+  pendingBars = request;
+  loadedSymbol = null;
+  intradayRows = null;
+  el('day-run').disabled = true;
+  el('day-rows').replaceChildren();
+  daySource.textContent = 'Loading five-minute NSE bars…';
+  el('day-status').textContent = '';
+  try {
+    const response = await fetch('/api/intraday?symbol='+encodeURIComponent(symbol),{signal:request.signal});
+    if (pendingBars !== request) return;
+    if (!response.ok) {
+      const detail = await response.json().catch(()=>null);
+      throw new Error(detail?.error || 'The market-data endpoint could not load bars.');
+    }
+    const source = response.headers.get('X-Market-Data-Source') || 'Market data';
+    const last = new Date(response.headers.get('X-Latest-Bar-Open'));
+    const parsed = parseIntraday(await response.text());
+    if (pendingBars !== request) return;
+    if (!parsed.length || !Number.isFinite(last.getTime())) throw new Error('No completed bars or timestamp available.');
+    intradayRows = parsed;
+    loadedSymbol = symbol;
+    el('day-run').disabled = false;
+    const date = new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',
+      dateStyle:'medium',timeStyle:'short',hourCycle:'h23'}).format(last);
+    const old = Date.now()-last.getTime()>20*60_000;
+    daySource.textContent = source+' · Last bar opened '+date+' IST · May be delayed'+
+      (old?' or from a previous session.':'.');
+    runIntraday();
+  } catch (error) {
+    if (pendingBars === request && error.name !== 'AbortError') {
+      loadedSymbol = symbol;
+      daySource.textContent = error.message;
+    }
+  } finally {
+    if (pendingBars === request) pendingBars = null;
+  }
+}
+el('day-symbol-form').addEventListener('submit',event=>{
+  event.preventDefault();
+  loadBars(daySymbol.value.trim());
+});
+el('day-plan').addEventListener('click',()=>{
+  if (!selected) return;
+  daySymbol.value=selected.ticker;
+  el('intraday').open=true;
+  el('intraday').scrollIntoView({block:'start'});
+  loadBars(selected.ticker);
+});
+setInterval(()=>{
+  if (dayRefresh.checked && !document.hidden && el('intraday').open &&
+      loadedSymbol && !pendingBars && loadedSymbol === daySymbol.value.trim()) loadBars(loadedSymbol);
+},60_000);
 const intradayFile = el('intraday-file');
 intradayFile.addEventListener('change',async () => {
+  const revision = ++dataRevision;
+  pendingBars?.abort();
+  pendingBars = null;
+  loadedSymbol = null;
+  daySource.textContent = 'Imported bars';
   const file = intradayFile.files[0];
   intradayRows = null;
   el('day-run').disabled = true;
@@ -211,16 +297,16 @@ intradayFile.addEventListener('change',async () => {
   try {
     if (file.size > 20*1024*1024) throw new Error('CSV must be 20 MB or smaller.');
     const parsed = parseIntraday(await file.text());
-    if (intradayFile.files[0] !== file) return;
+    if (revision !== dataRevision || intradayFile.files[0] !== file) return;
     if (!parsed.length) throw new Error('No completed bars found.');
     intradayRows = parsed;
     el('day-run').disabled = false;
     el('day-status').textContent = parsed.length+' symbol-sessions loaded.';
   } catch (error) {
-    if (intradayFile.files[0] === file) el('day-status').textContent = error.message;
+    if (revision === dataRevision && intradayFile.files[0] === file) el('day-status').textContent = error.message;
   }
 });
-el('day-run').addEventListener('click', () => {
+function runIntraday() {
   if (!intradayRows) return;
   const read = id => el(id).value === '' ? NaN : Number(el(id).value);
   const settings = {capital:read('capital'), positionCap:read('day-cap'),risk:read('day-risk'),
@@ -243,7 +329,8 @@ el('day-run').addEventListener('click', () => {
     values.forEach((value,i)=>{const cell=tr.insertCell();cell.dataset.label=labels[i];cell.textContent=value;});
     return tr;
   }));
-});
+}
+el('day-run').addEventListener('click',runIntraday);
 
 render();
 </script>

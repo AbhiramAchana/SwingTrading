@@ -74,9 +74,17 @@ by Jake Schincariol (MIT, reviewed at revision 3d0f4ef). Swing Desk implements
 these calculations locally. The upstream Codex skills are optional and use
 their own US-market assumptions.
 
-Run `python refresh_dev.py` to regenerate the local dashboard, then expand
-**NSE intraday lab**. Upload an export of historical five-minute NSE cash
-equity bars with this header:
+On the Vercel deployment, expand **NSE intraday lab**, enter an NSE ticker
+and select **Load five-minute bars**. A **Trade plan** also opens the lab
+with that stock selected. The same-origin service retrieves recent Yahoo
+Finance five-minute cash-equity bars. The dashboard shows the source and
+last completed bar, and can refresh the selected symbol every minute while
+the lab is open. The feed is for research and may be delayed or unavailable.
+
+Locally, run `node serve_dev.mjs` (Node 20+) and open
+`http://127.0.0.1:8904/`. Run `python refresh_dev.py` to regenerate the local
+dashboard snapshot. When opening the HTML directly from disk, use an
+export from your data provider as a fallback with this header:
 
 ```csv
 symbol,timestamp,open,high,low,close,volume
@@ -86,8 +94,8 @@ EXAMPLE,2026-12-04T09:15:00+05:30,100,101,99,100.50,1250
 Timestamps must be bar-opening times in IST. Use official NSE session dates
 and regular 09:15–15:30 sessions. Include the three opening bars and continuous
 bars through the exit or 15:20. The parser validates OHLC, rejects duplicate
-intervals, and skips unfinished bars. It does not fetch or verify a live quote,
-confirm exchange membership, or schedule alerts. Opening-range confirmations
+intervals, and skips unfinished bars. The feed provides completed chart bars,
+with no exchange membership check or background alerts. Opening-range confirmations
 use an optional volume multiple of the opening range average. A completed
 confirmation can fill on the next bar open if it remains within the chase
 limit. Simulated costs and risk are in INR. Each stock-session is independent,
@@ -98,3 +106,19 @@ The lab adds a shorter-horizon replay, and links to official NSE announcements
 and board meetings for manual catalyst checks. Broker execution, US political
 disclosures and SEC or Alpaca integrations are outside the Swing Desk lab.
 The dashboard does not transmit imported CSVs or place orders.
+
+## Automatic post-close build
+
+The `Refresh NSE swing dashboard` workflow runs daily at 17:17 and 18:17 IST
+once it is on GitHub's default `main` branch. GitHub may start scheduled
+runs later. It checks for the current final NSE cash and index files, keeps
+the existing dashboard when the exchange has no final file, and commits
+only an updated `public/index.html`. The workflow can also be started from
+the Actions tab on `main`.
+
+If automatic Vercel Git deployments do not publish bot-authored snapshot
+commits, create a deploy hook for `main` in the linked Vercel project and set
+it as a GitHub Actions secret named `VERCEL_DEPLOY_HOOK`. The workflow will
+call it after a successful current-session refresh. The hook stays in
+GitHub secrets. Deploy the repository root to include the intraday API.
+The older snapshot-only Vercel launcher remains suitable for static reports.

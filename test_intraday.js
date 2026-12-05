@@ -37,3 +37,29 @@ test('non-IST and duplicate timestamps are rejected',()=>{
  assert.throws(()=>read([...range,range[0]]),/Duplicate/);
  assert.throws(()=>read([...range,'TEST,2026-12-04T09:30:00Z,101,103,101,103,150']),/Invalid bar/);
 });
+
+test('market API rejects unsafe ticker inputs without an upstream call',async()=>{
+ const {loadIntraday}=await import('./api/intraday.mjs');
+ const result=await loadIntraday(new Request('http://localhost/api/intraday?symbol=../../other'),()=>{
+  throw new Error('Unexpected upstream request');
+ });
+ assert.equal(result.status,400);
+});
+
+test('market API retries the alternate feed and returns completed IST CSV bars',async()=>{
+ const {loadIntraday}=await import('./api/intraday.mjs');
+ const epochs=['09:10','09:15'].map(t=>Date.parse('2026-12-04T'+t+':00+05:30')/1000);
+ const chart={chart:{result:[{meta:{symbol:'TEST.NS',exchangeTimezoneName:'Asia/Kolkata',dataGranularity:'5m'},
+  timestamp:epochs,indicators:{quote:[{open:[100,100],high:[101,101],low:[99,99],close:[100,100],volume:[100,100]}]}}]}};
+ const hosts=[];
+ const result=await loadIntraday(new Request('http://localhost/api/intraday?symbol=test.ns'),async url=>{
+  hosts.push(new URL(url).hostname);
+  return hosts.length===1?new Response('',{status:429}):Response.json(chart);
+ });
+ assert.deepEqual(hosts,['query1.finance.yahoo.com','query2.finance.yahoo.com']);
+ assert.equal(result.status,200);
+ assert.equal(result.headers.get('x-market-data-source'),'Yahoo Finance');
+ const rows=parseIntraday(await result.text(),Infinity);
+ assert.equal(rows[0].bars.size,1);
+ assert.ok(rows[0].bars.has(555));
+});

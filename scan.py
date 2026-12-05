@@ -240,6 +240,7 @@ def scan(args):
         if data:
             candidates.append(data)
     experiments = None
+    replay_error = None
     if args.backtest_sessions:
         start = len(sessions) - args.backtest_sessions
         signals = {}
@@ -248,15 +249,21 @@ def scan(args):
             signals[sessions[i][0]] = sorted((r for _,_,r in eligible
                 if r and r["quality"] == "Plan ready" and r["risk_scale"] > 0),
                 key=lambda r:(r["score"],r["ticker"]),reverse=True)
-        experiments = {mode:backtest.simulate(sessions[start-1:],signals,mode,
-            args.backtest_capital,args.round_trip_cost/100,args.dp_fee,adjustments) for mode in ("fixed","hybrid")}
+        try:
+            experiments = {mode:backtest.simulate(sessions[start-1:],signals,mode,
+                args.backtest_capital,args.round_trip_cost/100,args.dp_fee,adjustments) for mode in ("fixed","hybrid")}
+        except ValueError as error:
+            if not args.allow_replay_failure:
+                raise
+            replay_error = str(error)
+            print(f"Historical replay unavailable: {error}", flush=True)
     candidates.sort(key=lambda row: row["score"], reverse=True)
     return {
         "session": session, "expected_date": cutoff.isoformat(),
         "universe": len(current_roster), "attempted": len(watchlist), "coverage": coverage,
         "min_turnover": args.min_turnover, "candidates": candidates,
         "exclusions": exclusions, "context": context, "rules": args.rules,
-        "flags_loaded": bool(args.risk_flags), "backtest": experiments,
+        "flags_loaded": bool(args.risk_flags), "backtest": experiments, "replay_error": replay_error,
         "regime_gate": args.regime_gate, "adjustments_loaded": bool(args.corporate_actions),
         "constituents": "Dated constituent archive" if args.roster_dir else "User-supplied CSV" if args.constituents else "Nifty Indices",
         "point_in_time_roster": bool(args.roster_dir),
@@ -295,6 +302,7 @@ def main():
     parser.add_argument("--require-session", help="Keep prior report if latest session differs (YYYY-MM-DD)")
     parser.add_argument("--history-dir", type=pathlib.Path, help="Read a complete normalized NSE archive without downloading")
     parser.add_argument("--backtest-end", type=dt.date.fromisoformat, help="Replay cutoff, YYYY-MM-DD")
+    parser.add_argument("--allow-replay-failure", action="store_true", help="Publish the screen if the optional replay has a data error")
     parser.add_argument("--backtest-sessions", type=int, default=0)
     parser.add_argument("--backtest-capital", type=float, default=100000)
     parser.add_argument("--round-trip-cost", type=float, default=.35, help="Percent including slippage")
