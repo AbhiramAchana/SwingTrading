@@ -1,6 +1,6 @@
 # SwingTrading
 
-Swing Desk is a local Nifty 500 swing-trade research screener for Windows. It ranks end-of-day breakouts, pullbacks, and tight consolidations, then shows conditional targets, invalidation levels, and position-size scenarios. It can prepare compact research prompts for a local Vibe-Trading instance.
+Swing Desk is a local Nifty 500 swing-trade research screener for Windows. It ranks end-of-day breakouts, pullbacks, and tight consolidations, then shows conditional targets, invalidation levels, and position-size scenarios.
 
 ## Run locally
 

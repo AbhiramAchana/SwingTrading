@@ -16,7 +16,7 @@ button{cursor:pointer}button:hover{background:#355264}button:disabled{opacity:.5
 .scroller{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap}
 td,th{text-align:left;padding:12px 10px;border-bottom:1px solid #344452;font-variant-numeric:tabular-nums}
 th{color:#b6c3cf;font-size:.9rem}td:first-child{font-weight:700}
-.panel{margin-top:25px}.warn{color:#f3c58a}textarea{width:100%;min-height:175px;box-sizing:border-box;font:inherit;background:#0e1821;color:#fff;padding:12px}
+.panel{margin-top:25px}.warn{color:#f3c58a}
 @media(max-width:720px){
   .scroller{overflow:visible}table,tbody{display:block}thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   tr{display:grid;grid-template-columns:1fr 1fr;margin:0 0 12px;border:1px solid #344452;border-radius:10px;background:#17232e}
@@ -53,11 +53,8 @@ th{color:#b6c3cf;font-size:.9rem}td:first-child{font-weight:700}
 <p id="pnl" role="status"></p><p id="exit-detail"></p><p id="flags"></p>
 <div class="controls"><button id="track" disabled>Track simulated position</button><button id="untrack" disabled>Remove tracked position</button></div>
 <p id="heat"></p>
-<h2>Deeper research</h2><p>Copy the trade plan into Vibe-Trading. The link opens the local app on the device running it.</p>
-<textarea id="prompt" readonly aria-label="Vibe-Trading research prompt"></textarea>
-<div class="controls"><button id="copy" disabled>Copy prompt</button><a id="vibe" href="http://localhost:8899/agent" target="_blank" rel="noopener">Open Vibe-Trading</a><a id="company" href="https://www.screener.in/" target="_blank" rel="noopener">Open Screener.in</a></div>
-<label>Vibe-Trading URL <input type="url" id="vibe-url" value="http://localhost:8899/agent"></label>
-<p id="copy-status" role="status"></p></section>
+<div class="controls"><a id="company" href="https://www.screener.in/" target="_blank" rel="noopener">Open Screener.in</a></div>
+</section>
 <section class="panel" id="validation" hidden><h2>Historical replay</h2><div id="metrics-backtest"></div></section>
 <section class="panel"><h2>Screen rules</h2><p id="rules-summary"></p><p>Baseline rules: close above the 20-day average, 20-day average above the 50-day average, positive 20-session relative return against the Nifty 50, and minimum average turnover. Breakouts require volume at least 1.25 times the prior 20-session average. Pullbacks close within 3% above the 20-day average. Tight consolidations have a five-session range at most 4.5% of the close.</p><p>Target 1 is 1.5 times stop distance, capped at the nearest confirmed swing high above entry. Target 2 is a 2.5R extension for scenarios where resistance clears. Plans with less than 1.25R room at Target 1 are flagged. Ranking prioritizes non-extended setups and room to Target 1, followed by relative strength and volume.</p></section>
 </main>
@@ -126,8 +123,6 @@ function showPlan(r) {
   if (r.sector_rs != null) el('levels').textContent += ' Industry relative return '+num(100*r.sector_rs)+' percentage points.';
   el('fill').value=num(r.entry);
   el('flags').textContent = r.flags.length ? r.flags.map(flag=>flag.type+' '+flag.date+' ('+flag.source+')').join(' · ') : data.flags_loaded?'No matching event in the supplied file. Check coverage.':'Event and surveillance coverage unavailable.';
-  el('prompt').value = 'Review the '+r.ticker+'.NS '+r.setup+' swing setup as of '+data.session+'. Verify data, trigger ₹'+num(r.trigger)+', maximum entry ₹'+num(r.max_chase)+', stop ₹'+num(r.stop)+', overhead resistance and any sourced earnings or exchange surveillance notices. Research only; do not place orders.';
-  el('copy').disabled=false;
   size();
   el('plan').scrollIntoView({block:'start'});
 }
@@ -183,20 +178,8 @@ function render() {
     tr.insertCell().append(research); return tr;
   }));
 }
-el('vibe-url').addEventListener('change', () => {
-  try {
-    const url = new URL(el('vibe-url').value);
-    if (!['https:', 'http:'].includes(url.protocol)) throw new Error();
-    el('vibe').href = url.href;
-    el('copy-status').textContent='';
-  } catch {el('copy-status').textContent='Enter an HTTP or HTTPS address.';}
-});
 ['setup','status','quality','search','sort'].forEach(id => el(id).addEventListener('input',render));
 ['capital','risk-pct','cost','fill','dp','exit-mode'].forEach(id => el(id).addEventListener('input',size));
-el('copy').addEventListener('click',async () => {
-  try { await navigator.clipboard.writeText(el('prompt').value); el('copy-status').textContent='Copied.'; }
-  catch { el('prompt').select(); el('copy-status').textContent='Prompt selected. Press Ctrl+C to copy.'; }
-});
 render();
 </script>
 </html>
