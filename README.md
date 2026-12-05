@@ -49,7 +49,9 @@ experiments. Use `python refresh_dev.py` for the local dev dashboard.
   T2T, and circuit. Use the effective date and end date for active surveillance
   flags. For earnings and ex-date, the warning window is 10 calendar days.
   `--block-flagged` enables a hard exclusion on matching flags. Missing feeds
-  are indicated in the dashboard. Use only point-in-time flags for a replay.
+  are indicated in the dashboard. For replays with blocking, each row must
+  include `known_on`, the first session when the flag was verifiably known
+  by the scan cutoff. A flag cannot affect a session before that date.
 - `python refresh_dev.py --backtest-sessions 24` runs both exit variants.
   V0 fixed exits close at the full-position T2 or session 10, subject to stops.
   The hybrid tests half at T1 and a next-open EMA exit after a closing signal.
@@ -59,9 +61,15 @@ experiments. Use `python refresh_dev.py` for the local dev dashboard.
 - To compare V0–V4 over fixed windows run, for example,
   `python research.py --window 2026-12-04:24`. Repeat `--window` for
   disjoint evaluation periods. For longer runs, supply a verified normalized
-  version-2 NSE session archive via `--history-dir`; the public UDiFF loader
-  does not backfill older legacy formats. Use `--roster-dir` for official dated roster CSVs named by effective
-  date (YYYY-MM-DD.csv). Current-constituent runs remain survivorship-biased.
+  version-2 NSE session archive via `--history-dir`. For example,
+  `python archive_nse.py 2023-01-01 2026-12-04` reads public legacy and UDiFF
+  cash bhavcopies and index files into `cache/nse`. Check reported failures
+  and verify coverage against the exchange calendar before research. The
+  scanner rejects gaps longer than a week within the required date window.
+  Use `--roster-dir` for official dated roster CSVs named by effective date
+  (YYYY-MM-DD.csv). Current-constituent runs remain survivorship-biased.
+  Replay reports use the prior close as the shared portfolio/benchmark start,
+  and report realized trade P&L and open marks separately.
 - For a local daily refresh, run `Schedule dev refresh.ps1 -Register` in
   PowerShell. It registers a Windows task at 17:30 IST, keeps the old report
   if the current session is not available, and never pushes or deploys.

@@ -41,7 +41,7 @@ for window in args.window:
         if version != "V4":
             command = [sys.executable, str(root/"scan.py"), "--rules",rules,
                        "--backtest-sessions",count,"--backtest-end",date,"--no-browser",
-                       "--report-name","Dev scan.html","--result-json",str(snapshot),
+                       "--json-only","--result-json",str(snapshot),
                        "--backtest-capital",args.backtest_capital,"--round-trip-cost",args.round_trip_cost,
                        "--dp-fee",args.dp_fee]
             if use_gate:
@@ -53,7 +53,7 @@ for window in args.window:
         data=json.loads(snapshot.read_text(encoding="utf-8"))
         result=data["backtest"][mode]
         rows.append({"window":window,"variant":version,"exit":mode,
-                     "first_session":result["equity"][0][0],"last_session":result["equity"][-1][0],
+                     "first_session":result["equity"][1][0],"last_session":result["equity"][-1][0],
                      **{key:value for key,value in result.items() if key not in ("trades","equity","by_regime")}})
 with (out/"comparison.csv").open("w",newline="",encoding="utf-8") as stream:
     writer=csv.DictWriter(stream,fieldnames=list(rows[0]))

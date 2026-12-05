@@ -54,17 +54,26 @@ th{color:var(--muted);font-size:.82rem}td{font-size:.91rem}td:first-child{font-w
 #focus-results{grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr))}
 #focus-results p{font-size:.9rem;margin:6px 0;overflow-wrap:anywhere}
 footer{margin-top:24px;padding-top:10px;border-top:1px solid var(--border);color:var(--muted);font-size:.82rem}
+.desk-chart svg{display:block;width:100%;height:auto;max-width:850px;margin-top:10px}
+.chart-legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.85rem;margin:0}
+#validation .metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr))}
+.sort-heading{background:none;border:0;padding:0;min-height:unset;font-weight:inherit;text-align:left}
+.sort-heading:hover{background:none;text-decoration:underline}
+#journal-entries{overflow-wrap:anywhere}
+#focus-results article:has(details[open]){grid-column:1/-1}
 @media(max-width:850px){
   .layout{display:block}aside{height:auto;z-index:4;padding:10px 14px;border-right:0;border-bottom:1px solid var(--border)}
-  .brand{margin:0 0 6px;font-size:1rem}nav{display:flex;overflow:auto}nav a{padding:6px 8px;font-size:.88rem}
+  .brand{margin:0 0 6px;font-size:1rem}nav{display:flex;flex-wrap:wrap}nav a{padding:6px 8px;font-size:.88rem}
 }
-@media(min-width:721px){
+@media(min-width:1151px){
   #swing-table th:first-child,#swing-table td:first-child{
     position:sticky;left:0;z-index:1;background:var(--panel);box-shadow:1px 0 var(--border);
   }
 }
 @media(max-width:720px){
   .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:1150px){
   .card-table{overflow:visible}.card-table table,.card-table tbody{display:block}
   .card-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .card-table tr{display:grid;grid-template-columns:1fr 1fr;margin-bottom:10px;border:1px solid var(--border);border-radius:9px;background:var(--panel)}
@@ -87,13 +96,14 @@ footer{margin-top:24px;padding-top:10px;border-top:1px solid var(--border);color
 <label>Setup <select id="setup"><option>All</option><option>Breakout</option><option>Pullback</option><option>Tight consolidation</option></select></label>
 <label>Status <select id="status"><option>All</option><option>Watch</option><option>Triggered</option><option>Extended</option></select></label>
 <label>Plan <select id="quality"><option>All</option><option>Plan ready</option><option>Wait for room</option><option>Extended</option></select></label>
-<label>Sort <select id="sort"><option value="rank">Desk rank</option><option value="rr">T1 reward/risk</option><option value="upside">T1 upside</option><option value="rs">Relative strength</option><option value="setup">Setup</option></select></label>
+<label>Sort <select id="sort"><option value="rank">Desk rank</option><option value="rr">T1 reward/risk</option><option value="upside">T1 upside</option><option value="rs">Relative strength</option><option value="setup">Setup</option><option value="close">Close price</option><option value="sector_rs">Industry relative strength</option></select></label>
+<label>Industry RS <select id="industry-rs"><option value="all">All</option><option value="leading">At or above Nifty 50</option><option value="lagging">Below Nifty 50</option></select></label>
 <label>Stock <input id="search" type="search" placeholder="Search name or symbol"></label>
 <button id="ready-only" type="button">Show Plan ready</button>
 <button id="reset-filters" type="button">Reset filters</button>
 </div>
 <div class="scroller card-table" id="swing-table"><table>
-<thead><tr><th>Stock</th><th>Setup</th><th>Status</th><th>Plan</th><th>Close ₹</th><th>Trigger ₹</th><th>Stop ₹</th><th>T1 ₹</th><th>T1 R:R</th><th>Action</th></tr></thead>
+<thead><tr><th>Stock</th><th>Setup</th><th>Status</th><th>Plan</th><th><button class="sort-heading" type="button" data-sort="close">Close ₹</button></th><th>Trigger ₹</th><th>Stop ₹</th><th>T1 ₹</th><th><button class="sort-heading" type="button" data-sort="rr">T1 R:R</button></th><th>Action</th></tr></thead>
 <tbody id="rows"></tbody></table></div>
 <p id="empty" role="status"></p><p id="filter-state" role="status"></p>
 <div class="pager" id="pager"><button id="previous" type="button">Previous</button><span id="page-count"></span><button id="next" type="button">Next</button></div>
@@ -106,6 +116,7 @@ footer{margin-top:24px;padding-top:10px;border-top:1px solid var(--border);color
 <label>DP charge per modeled sell ₹ <input id="dp" type="number" min="0" value="20"></label>
 <label>Exit mode <select id="exit-mode"><option value="fixed">Fixed target + day 10</option><option value="hybrid">Partial T1 + EMA trail</option></select></label></div>
 <p id="pnl" role="status"></p><p id="exit-detail"></p><p id="flags"></p>
+<details id="daily-chart-panel" hidden><summary>60-session chart</summary><div id="daily-chart" class="desk-chart"></div></details>
 <button id="day-plan" type="button" disabled>Open intraday lab for this stock</button>
 <div class="controls"><button id="track" disabled>Track simulated position</button><button id="untrack" disabled>Remove tracked position</button></div>
 <p id="heat"></p>
@@ -124,7 +135,7 @@ footer{margin-top:24px;padding-top:10px;border-top:1px solid var(--border);color
 <details><summary>Focus strategy rules</summary><p>Uses the next session after the daily scan. Requires the stock and Nifty BeES benchmark ETF above session VWAP, at least 15 prior same-time volume observations, 1.8× relative volume, and a close in the top 35% of the breakout bar. Looks for completed bar closes by 11:30 or from 13:35 to 14:45 IST. Each result is an independent paper scenario, with estimated NSE fees and 0.05% slippage per side. Delivery carry is evaluated at 15:20 from the last completed bar.</p></details>
 </section>
 <div class="panel">
-<h2>Single-stock ORB baseline</h2><p>Compare the earlier opening-range model on any Nifty 500 stock.</p>
+<h2>Legacy single-stock ORB sandbox</h2><p>Compare the original opening-range rules on any Nifty 500 stock. Focus has its own entry and risk rules.</p>
 <form class="controls" id="day-symbol-form">
 <div class="symbol-box"><label for="day-symbol">NSE stock
 <input id="day-symbol" type="text" placeholder="Search company or ticker" maxlength="100" required autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="day-suggestions">
@@ -157,8 +168,16 @@ footer{margin-top:24px;padding-top:10px;border-top:1px solid var(--border);color
 <label>Actual entry ₹ <input id="journal-entry" type="number" min=".01" step=".01" required></label>
 <label>Actual exit ₹ <input id="journal-exit" type="number" min=".01" step=".01" required></label>
 <label>Planned stop ₹ <input id="journal-stop" type="number" min=".01" step=".01" required></label>
+<label>Planned entry ₹ <input id="journal-planned-entry" type="number" min=".01" step=".01"></label>
+<label>Planned exit ₹ <input id="journal-planned-exit" type="number" min=".01" step=".01"></label>
+<label>Rule adherence <select id="journal-adherence"><option value="">Unspecified</option><option>Followed plan</option><option>Chased entry</option><option>Moved stop</option><option>Exited early</option><option>Other deviation</option></select></label>
 <button type="submit">Record paper fill</button>
-</form><p id="journal-status" role="status"></p><ul id="journal-entries"></ul></section>
+</form><div class="controls">
+<button id="journal-export" type="button">Export JSON backup</button>
+<button id="journal-csv" type="button">Export CSV</button>
+<label>Restore backup <input id="journal-file" type="file" accept=".json,application/json"></label>
+<button id="journal-restore" type="button" disabled>Replace journal with backup</button>
+</div><p id="journal-summary"></p><p id="journal-status" role="status"></p><ul id="journal-entries"></ul></section>
 </section>
 <section id="replay" data-view hidden><header><h1>Historical replay</h1></header><div class="panel" id="validation"><div id="metrics-backtest"><p>No replay in this snapshot.</p></div></div></section>
 <section id="rules" data-view hidden><header><h1>Screen rules</h1></header><div class="panel"><p id="rules-summary"></p><p>Baseline rules: close above the 20-day average, 20-day average above the 50-day average, positive 20-session relative return against the Nifty 50, and minimum average turnover. Breakouts require volume at least 1.25 times the prior 20-session average. Pullbacks close within 3% above the 20-day average. Tight consolidations have a five-session range at most 4.5% of the close.</p><p>Target 1 is 1.5 times stop distance, capped at the nearest confirmed swing high above entry. Target 2 is a 2.5R extension for scenarios where resistance clears. Plans with less than 1.25R room at Target 1 are flagged. Ranking prioritizes non-extended setups and room to Target 1, followed by relative strength and volume.</p></div></section>
@@ -168,6 +187,7 @@ footer{margin-top:24px;padding-top:10px;border-top:1px solid var(--border);color
 /*INTRADAY_MODULE*/
 /*SYMBOLS_MODULE*/
 /*FOCUS_MODULE*/
+/*DESK_MODULE*/
 </script>
 <script>
 const data = /*SCAN_DATA*/ null;
@@ -257,14 +277,25 @@ function size() {
 function saveTracked() {try{localStorage.setItem("swing-desk-dev-tracked",JSON.stringify(tracked));}catch{} size();}
 el('track').onclick=()=>{if(selected && eligible){tracked[selected.ticker]=eligible;saveTracked();}};
 el('untrack').onclick=()=>{if(selected){delete tracked[selected.ticker];saveTracked();}};
+function planChartLevels(trigger, stop, target, target2, chase) {
+  return [{label:'Trigger',value:trigger,color:'#86d3ff'},{label:'Max chase',value:chase,color:'#ffc678'},{label:'Stop',value:stop,color:'#ff9a94'},
+    {label:'T1',value:target,color:'#87e8c1'},{label:'T2',value:target2,color:'#b3e485'}];
+}
 function showPlan(r) {
   selected = r;
   el("day-plan").disabled = false;
+  const bars = (r.daily_chart || []).map(([label,high,low,close,volume,open])=>({label,high,low,close,volume,open}));
+  el('daily-chart-panel').hidden = !bars.length;
+  drawDeskChart(el('daily-chart'),r.ticker+' daily candles and volume',bars,[
+    {label:'EMA20',color:'#72c4ff',values:chartEma(bars,20)},
+    {label:'EMA50',color:'#d9a4ff',values:chartEma(bars,50)}
+  ],planChartLevels(r.trigger,r.stop,r.target,r.target2,r.max_chase));
   el("company").href = "https://www.screener.in/company/" + encodeURIComponent(r.ticker) + "/";
   const instruction={Watch:'Watch for a move through',Triggered:'Signal already triggered at',Extended:'Extended beyond'};
   el('levels').textContent = r.ticker+' · '+r.quality+'. '+instruction[r.status]+' ₹'+num(r.trigger)+'. Maximum modeled chase ₹'+num(r.max_chase)+'. Stop ₹'+num(r.stop)+'. ATR(14) ₹'+num(r.atr)+'. Overhead resistance '+(r.resistance==null?'none confirmed in the lookback':'₹'+num(r.resistance))+'.';
   el('levels').textContent += ' Scenario T1 ₹'+num(r.target)+' and T2 ₹'+num(r.target2)+'.';
-  if (r.sector_rs != null) el('levels').textContent += ' Industry relative return '+num(100*r.sector_rs)+' percentage points.';
+  if (r.industry) el('levels').textContent += ' Industry '+r.industry+
+    (r.sector_rs==null?'.':' · 20-session industry proxy return '+num(100*r.sector_rs)+' percentage points vs Nifty 50.');
   el('fill').value=num(r.entry);
   el('flags').textContent = r.flags.length ? r.flags.map(flag=>flag.type+' '+flag.date+' ('+flag.source+')').join(' · ') : data.flags_loaded?'No matching event in the supplied file. Check coverage.':'Event and surveillance coverage unavailable.';
   size();
@@ -299,7 +330,10 @@ function render() {
       const values=[['Closed trades',results.closed_trades],['Open positions',results.open_positions],
         ['Win rate',pct(results.win_rate)],['Expectancy',results.expectancy_r==null?'—':num(results.expectancy_r)+'R'],
         ['Profit factor',num(results.profit_factor)],['Max drawdown',pct(results.max_drawdown)],
-        ['Ending equity',money(results.ending_equity)]];
+        ['Ending equity',money(results.ending_equity)],
+        ['Realized P&L',results.realized_pnl==null?'—':money(results.realized_pnl)],
+        ['Open mark-to-market',results.open_mtm==null?'—':money(results.open_mtm)],
+        ['Strategy return',pct(results.strategy_return)],['Nifty 50 price return',pct(results.benchmark_return)]];
       for (const [label,value] of values) {
         const card=document.createElement('div'); card.className='metric';
         const amount=document.createElement('strong'); amount.textContent=value;
@@ -309,7 +343,10 @@ function render() {
       detail.textContent=Object.entries(results.by_regime).map(([regime,group])=>regime+' '+group.trades+
         (group.trades===1?' trade, ':' trades, ')+num(group.expectancy_r)+'R').join(' · ');
       const section=document.createElement('section');section.className='panel';
-      section.append(title,dates,stats,detail);return section;
+      const basis=document.createElement('p');
+      basis.textContent=results.benchmark_start?
+        'Returns use the '+results.benchmark_start+' closing value as the starting point. Realized P&L includes partial exits. Open positions are marked at the last available close before exit charges. Index return excludes dividends.':'';
+      section.append(title,dates,stats,detail,basis);return section;
     }));
   }
   const partial = c.screened !== data.universe;
@@ -326,11 +363,17 @@ function render() {
   }));
   const query = tickerQuery(el('search').value);
   const matchesQuery = new Set(findCompanies(catalog,query,catalog.length).map(row=>row.symbol));
-  const matching = data.candidates.filter(r => ['setup','status','quality'].every(k => el(k).value === 'All' || el(k).value === r[k]) && (!query || matchesQuery.has(r.ticker) || r.ticker.includes(query)));
+  const industry=el('industry-rs').value;
+  const passingIndustry=r=>industry==='all'||(r.sector_rs!=null && (industry==='leading'?r.sector_rs>=0:r.sector_rs<0));
+  const matching = data.candidates.filter(r => passingIndustry(r) && ['setup','status','quality'].every(k => el(k).value === 'All' || el(k).value === r[k]) && (!query || matchesQuery.has(r.ticker) || r.ticker.includes(query)));
   const sort=el('sort').value;
+  for(const button of document.querySelectorAll('[data-sort]')){
+    if(button.dataset.sort===sort) button.parentElement.setAttribute('aria-sort','descending');
+    else button.parentElement.removeAttribute('aria-sort');
+  }
   if(sort==='setup') matching.sort((a,b)=>a.setup.localeCompare(b.setup)||a.ticker.localeCompare(b.ticker));
   else if(sort==='upside') matching.sort((a,b)=>b.target/b.entry-a.target/a.entry);
-  else if(sort!=='rank') matching.sort((a,b)=>b[sort]-a[sort]);
+  else if(sort!=='rank') matching.sort((a,b)=>(b[sort]??-Infinity)-(a[sort]??-Infinity)||a.ticker.localeCompare(b.ticker));
   const pages=Math.max(1,Math.ceil(matching.length/pageSize));
   page=Math.min(page,pages-1);
   const ready=data.candidates.filter(r=>r.quality==='Plan ready').length;
@@ -353,6 +396,12 @@ function render() {
     const name=document.createElement('span');
     name.className='stock-name';name.textContent=companyNames.get(r.ticker)||'';
     stock.append(name);
+    if(r.industry){
+      const industryLabel=document.createElement('span');
+      industryLabel.className='stock-name';
+      industryLabel.textContent=r.industry+(r.sector_rs==null?'':' · '+num(r.sector_rs*100)+' pp RS');
+      stock.append(industryLabel);
+    }
     const values=[r.setup,r.status,r.quality,num(r.close),num(r.trigger),num(r.stop),num(r.target),num(r.rr)];
     const labels=['Setup','Status','Plan','Close ₹','Trigger ₹','Stop ₹','T1 ₹','T1 R:R'];
     values.forEach((value,index)=>{
@@ -370,12 +419,15 @@ function render() {
     return tr;
   }));
 }
-['setup','status','quality','search','sort'].forEach(id=>el(id).addEventListener('input',()=>{page=0;render();}));
+['setup','status','quality','search','sort','industry-rs'].forEach(id=>el(id).addEventListener('input',()=>{page=0;render();}));
+for(const button of document.querySelectorAll('[data-sort]')) button.addEventListener('click',()=>{
+  el('sort').value=button.dataset.sort; page=0; render();
+});
 el('previous').addEventListener('click',()=>{if(page>0){page-=1;render();}});
 el('next').addEventListener('click',()=>{page+=1;render();});
 function resetFilters(quality='All') {
   for (const id of ['setup','status','quality']) el(id).value='All';
-  el('quality').value=quality; el('search').value=''; el('sort').value='rank'; page=0; render();
+  el('quality').value=quality; el('search').value=''; el('industry-rs').value='all'; el('sort').value='rank'; page=0; render();
 }
 el('reset-filters').addEventListener('click',()=>resetFilters());
 el('ready-only').addEventListener('click',()=>resetFilters('Plan ready'));
@@ -588,7 +640,7 @@ function focusSettings() {
     allocation:Number(el('focus-allocation').value)/100,dp:Number(el('dp').value),slippage:.0005,
     hold:el('focus-mode').value==='delivery'};
 }
-function focusCard(plan,result) {
+function focusCard(plan,result,current,history) {
   const card=document.createElement('article');card.className='metric';
   const title=document.createElement('strong');title.textContent=plan.ticker;
   const status=document.createElement('p');status.textContent=(result.date?result.date+' · ':'')+result.status;
@@ -612,6 +664,22 @@ function focusCard(plan,result) {
   if(result.markedPrice!=null){
     const carry=document.createElement('p');carry.textContent='15:20 mark '+money(result.markedPrice)+
       ' · Follow-up scenario: half at T1, then breakeven stop and daily EMA10 trail. The outcome needs later daily bars.';card.append(carry);
+  }
+  if(current?.bars.size){
+    const detail=document.createElement('details');
+    const summary=document.createElement('summary');
+    summary.textContent='Five-minute chart';
+    const chart=document.createElement('div');
+    chart.className='desk-chart';
+    const bars=[...current.bars.values()].sort((a,b)=>a.minute-b.minute).map(bar=>({
+      ...bar,label:String(Math.floor(bar.minute/60)).padStart(2,'0')+':'+String(bar.minute%60).padStart(2,'0'),
+      rvol:sameSlotRvol(current,bar.minute,history)
+    }));
+    drawDeskChart(chart,plan.ticker+' five-minute candles, volume and session VWAP',bars,[
+      {label:'Session VWAP',color:'#d9a4ff',values:bars.map(bar=>vwapThrough(current,bar.minute))}
+    ],planChartLevels(plan.trigger,result.stop,result.target,null,result.maxChase??plan.max_chase));
+    detail.append(summary,chart);
+    card.append(detail);
   }
   return card;
 }
@@ -644,7 +712,7 @@ async function refreshFocus(){
           const history=await fetchFocusBars(plan.ticker);
           const current=history.find(row=>row.date===session.date);
           return focusCard(plan,current?replayFocus(current,plan,history,session,settings):
-             {date:session.date,status:'No stock bars for the benchmark session'});
+             {date:session.date,status:'No stock bars for the benchmark session'},current,history);
         } catch(error){return focusCard(plan,{date:session.date,status:error.message});}
       }));
       el('focus-results').append(...cards);
@@ -668,13 +736,33 @@ setInterval(()=>{
 let journal=[];
 try{
   const saved=JSON.parse(localStorage.getItem('swing-desk-paper-journal') || '[]');
-  if(Array.isArray(saved)) journal=saved;
+  journal=normalizeJournal(saved);
 }catch{}
+function saveJournal(message) {
+  try{
+    localStorage.setItem('swing-desk-paper-journal',JSON.stringify(journal));
+    el('journal-status').textContent=message;
+  }catch{el('journal-status').textContent='Journal changed for this page only. Browser storage is unavailable.';}
+  displayJournal();
+}
 function displayJournal(){
+  const total=journal.reduce((sum,row)=>sum+row.pnl,0);
+  const comparable=journal.filter(row=>row.plannedEntry!=null && row.plannedExit!=null);
+  const modeled=journal.filter(row=>Number.isFinite(row.modeledPnl));
+  const modelDelta=modeled.reduce((sum,row)=>sum+(row.pnl-row.modeledPnl),0);
+  const drag=comparable.reduce((sum,row)=>sum+((row.entry-row.plannedEntry)+(row.plannedExit-row.exit))*row.shares,0);
+  el('journal-summary').textContent=journal.length ?
+    journal.length+' fills · Net '+money(total)+' · Average '+num(journal.reduce((sum,row)=>sum+row.r,0)/journal.length)+'R · Win rate '+pct(journal.filter(row=>row.pnl>0).length/journal.length)+
+    (comparable.length?' · Gross execution drag '+money(drag)+' across '+comparable.length+' fills with planned prices.':'')+(modeled.length?' · Actual less modeled net P&L '+money(modelDelta)+' across '+modeled.length+' fills.':'') :
+    'No fills recorded on this device.';
+  el('journal-export').disabled=el('journal-csv').disabled=!journal.length;
   el('journal-entries').replaceChildren(...journal.slice().reverse().map(row=>{
     const item=document.createElement('li');
     item.textContent=row.date+' · '+row.symbol+' · '+row.mode+' · '+row.shares+' shares · Entry '+money(row.entry)+
-      ' · Exit '+money(row.exit)+' · Net '+money(row.pnl)+' · '+num(row.r)+'R';
+      ' · Exit '+money(row.exit)+' · Net '+money(row.pnl)+' · '+num(row.r)+'R'+
+      (row.plannedEntry==null?'':' · Planned entry '+money(row.plannedEntry))+
+      (row.plannedExit==null?'':' · Planned exit '+money(row.plannedExit))+
+      (row.adherence?' · '+row.adherence:'')+(row.setup?' · '+row.setup:'')+(row.regime?' · '+row.regime:'');
     return item;
   }));
 }
@@ -694,15 +782,48 @@ el('journal-form').addEventListener('submit',event=>{
   const entryFee=cashFee(entry*shares,'buy',mode,dp,0);
   const pnl=(exit-entry)*shares-entryFee-cashFee(exit*shares,'sell',mode,dp,0);
   const risk=(entry-stop)*shares+entryFee+cashFee(stop*shares,'sell',mode,dp,0);
+  const plannedEntry=el('journal-planned-entry').valueAsNumber || null;
+  const plannedExit=el('journal-planned-exit').valueAsNumber || null;
+  if(journal.length>=5000){el('journal-status').textContent='The journal holds up to 5,000 fills.';return;}
   const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Kolkata'}).format(new Date());
-  journal.push({date,symbol,mode,shares,entry,exit,pnl,r:pnl/risk});
-  try{
-    localStorage.setItem('swing-desk-paper-journal',JSON.stringify(journal));
-    el('journal-status').textContent='Paper fill saved on this device.';
-  }catch{el('journal-status').textContent='Paper fill recorded for this page only. Browser storage is unavailable.';}
+  const matchingPlan=selected?.ticker===symbol?selected:null;
+  const modeledPnl=plannedEntry>stop && plannedExit!=null?
+    (plannedExit-plannedEntry)*shares-cashFee(plannedEntry*shares,'buy',mode,dp,0)-
+    cashFee(plannedExit*shares,'sell',mode,dp,0):null;
+  journal.push({date,symbol,mode,shares,entry,exit,pnl,r:pnl/risk,plannedEntry,plannedExit,stop,
+    modeledPnl,adherence:el('journal-adherence').value,setup:matchingPlan?.setup,regime:matchingPlan?.regime});
+  saveJournal('Paper fill saved on this device.');
   el('journal-form').reset();
-  displayJournal();
 });
+function downloadJournal(content,type,extension){
+  const link=document.createElement('a');
+  const url=URL.createObjectURL(new Blob([content],{type}));
+  link.href=url;
+  link.download='swing-desk-journal.'+extension;
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+el('journal-export').onclick=()=>downloadJournal(JSON.stringify({version:1,entries:journal},null,2),'application/json','json');
+el('journal-csv').onclick=()=>downloadJournal(journalCsv(journal),'text/csv;charset=utf-8','csv');
+el('journal-file').onchange=()=>{el('journal-restore').disabled=!el('journal-file').files.length;};
+el('journal-restore').onclick=async()=>{
+  const input=el('journal-file');
+  const file=input.files[0];
+  if(!file) return;
+  el('journal-restore').disabled=true;
+  input.disabled=true;
+  try{
+    if(file.size>2_000_000) throw new Error('Journal backup exceeds 2 MB.');
+    journal=normalizeJournal(JSON.parse(await file.text()));
+    saveJournal('Journal restored from backup.');
+    input.value='';
+  }catch(error){
+    el('journal-status').textContent='Backup could not be restored. '+error.message;
+  }finally{
+    input.disabled=false;
+    el('journal-restore').disabled=!input.files.length;
+  }
+};
 displayJournal();
 
 render();
