@@ -5,7 +5,7 @@
 <title>Swing Desk · Nifty 500</title>
 <style>
 :root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#0d151d;color:#e6edf3}
-body{max-width:1340px;margin:0 auto;padding:clamp(18px,4vw,56px)}
+body{max-width:1680px;margin:0 auto;padding:clamp(18px,4vw,56px)}
 h1{font-size:clamp(2.5rem,6vw,4.7rem);letter-spacing:-.07em;margin:0;line-height:1}
 h2{margin-top:0}p{color:#b6c3cf}a{color:#8ee8cb}header{border-bottom:1px solid #344452;padding-bottom:22px}
 .eyebrow{color:#8ee8cb;font-weight:700}.metrics,.controls{display:flex;flex-wrap:wrap;gap:12px;margin:20px 0}
@@ -30,47 +30,103 @@ th{color:#b6c3cf;font-size:.9rem}td:first-child{font-weight:700}
 <p id="source" role="status"></p>
 <p>End-of-day snapshot. Targets are conditional scenarios. All amounts exclude tax and reflect no live orders.</p>
 <div id="metrics" class="metrics"></div>
+<section class="panel" id="market"><h2>Market context</h2><p id="market-summary"></p><p id="market-detail"></p></section>
+<details class="panel"><summary>Excluded symbols and data coverage</summary><div id="exclusions"></div></details>
 <div class="controls">
 <label>Setup <select id="setup"><option>All</option><option>Breakout</option><option>Pullback</option><option>Tight consolidation</option></select></label>
 <label>Status <select id="status"><option>All</option><option>Watch</option><option>Triggered</option><option>Extended</option></select></label>
 <label>Plan <select id="quality"><option>All</option><option>Plan ready</option><option>Wait for room</option><option>Extended</option></select></label>
+<label>Sort <select id="sort"><option value="rank">Desk rank</option><option value="rr">T1 reward/risk</option><option value="upside">T1 upside</option><option value="rs">Relative strength</option><option value="setup">Setup</option></select></label>
 <label>Symbol <input id="search" type="search" placeholder="Filter shortlist"></label>
 </div>
 <div class="scroller"><table>
-<thead><tr><th>Symbol</th><th>Setup</th><th>Status</th><th>Plan</th><th>Close ₹</th><th>Trigger ₹</th><th>Stop ₹</th><th>Target 1 ₹</th><th>Target 2 ₹</th><th>T1 upside</th><th>T1 R:R</th><th>Chart</th><th>Trade plan</th></tr></thead>
+<thead><tr><th>Symbol</th><th>Setup</th><th>Status</th><th>Plan</th><th>Close ₹</th><th>Trigger ₹</th><th>Stop ₹</th><th>Target 1 ₹</th><th>Target 2 ₹</th><th>T1 upside</th><th>T1 R:R</th><th>Chart</th><th>Event flags</th><th>Trade plan</th></tr></thead>
 <tbody id="rows"></tbody></table></div>
 <p id="empty"></p>
 <section class="panel" id="plan"><h2>Trade plan</h2><p id="levels">Select a row’s Plan button to see entry, exits and position sizing.</p>
 <div class="controls"><label>Account ₹ <input id="capital" type="number" min="0" value="100000"></label>
 <label>Risk per trade % <input id="risk-pct" type="number" min="0" max="100" step="0.1" value="0.5"></label>
 <label>Round-trip costs % <input id="cost" type="number" min="0" max="100" step="0.01" value="0.25"></label></div>
-<p id="pnl" role="status"></p>
+<div class="controls"><label>Proposed fill ₹ <input id="fill" type="number" min="0" step="0.01"></label>
+<label>DP charge per modeled sell ₹ <input id="dp" type="number" min="0" value="20"></label>
+<label>Exit mode <select id="exit-mode"><option value="fixed">Fixed target + day 10</option><option value="hybrid">Partial T1 + EMA trail</option></select></label></div>
+<p id="pnl" role="status"></p><p id="exit-detail"></p><p id="flags"></p>
+<div class="controls"><button id="track" disabled>Track simulated position</button><button id="untrack" disabled>Remove tracked position</button></div>
+<p id="heat"></p>
 <h2>Deeper research</h2><p>Copy the trade plan into Vibe-Trading. The link opens the local app on the device running it.</p>
 <textarea id="prompt" readonly aria-label="Vibe-Trading research prompt"></textarea>
-<div class="controls"><button id="copy" disabled>Copy prompt</button><a href="http://localhost:8899/agent" target="_blank" rel="noopener">Open Vibe-Trading</a><a href="https://www.screener.in/" target="_blank" rel="noopener">Open Screener.in</a></div>
+<div class="controls"><button id="copy" disabled>Copy prompt</button><a id="vibe" href="http://localhost:8899/agent" target="_blank" rel="noopener">Open Vibe-Trading</a><a id="company" href="https://www.screener.in/" target="_blank" rel="noopener">Open Screener.in</a></div>
+<label>Vibe-Trading URL <input type="url" id="vibe-url" value="http://localhost:8899/agent"></label>
 <p id="copy-status" role="status"></p></section>
-<section class="panel"><h2>Screen rules</h2><p>Close above the 20-day average, 20-day average above the 50-day average, positive 20-session relative return against the Nifty 50, and minimum average turnover. Breakouts require volume at least 1.25 times the prior 20-session average. Pullbacks close within 3% above the 20-day average. Tight consolidations have a five-session range at most 4.5% of the close.</p><p>Target 1 is 1.5 times stop distance, capped at the nearest confirmed swing high above entry. Target 2 is a 2.5R extension for scenarios where resistance clears. Plans with less than 1.25R room at Target 1 are flagged. Ranking prioritizes non-extended setups and room to Target 1, followed by relative strength and volume.</p></section>
+<section class="panel" id="validation" hidden><h2>Historical replay</h2><div id="metrics-backtest"></div></section>
+<section class="panel"><h2>Screen rules</h2><p id="rules-summary"></p><p>Baseline rules: close above the 20-day average, 20-day average above the 50-day average, positive 20-session relative return against the Nifty 50, and minimum average turnover. Breakouts require volume at least 1.25 times the prior 20-session average. Pullbacks close within 3% above the 20-day average. Tight consolidations have a five-session range at most 4.5% of the close.</p><p>Target 1 is 1.5 times stop distance, capped at the nearest confirmed swing high above entry. Target 2 is a 2.5R extension for scenarios where resistance clears. Plans with less than 1.25R room at Target 1 are flagged. Ranking prioritizes non-extended setups and room to Target 1, followed by relative strength and volume.</p></section>
 </main>
 <script>
 const data = /*SCAN_DATA*/ null;
 const el = id => document.getElementById(id);
 const num = value => value == null ? '—' : value.toFixed(2);
 let selected;
+let eligible = false;
+let tracked = {};
+try { tracked = JSON.parse(localStorage.getItem("swing-desk-dev-tracked") || "{}"); } catch {}
 const money = value => '₹' + value.toLocaleString('en-IN',{maximumFractionDigits:2});
+const pct = n => n == null ? 'Unavailable' : num(100*n)+'%';
+function heat() {
+  const positions = Object.values(tracked);
+  const total = positions.reduce((sum,row)=>sum+row.risk,0);
+  const capital=Number(el('capital').value);
+  const sectors={};
+  positions.forEach(row=>{if(row.industry) sectors[row.industry]=(sectors[row.industry]||0)+1;});
+  const breached = Object.entries(sectors).filter(([,count])=>count>2).map(([name])=>name);
+  el('heat').textContent=positions.length+' tracked simulations · '+money(total)+' total modeled stop risk'+(capital>0?' ('+pct(total/capital)+' of account)':'')+(total>capital*.03 || breached.length || positions.length>6?' · Heat limit exceeded':'')+(breached.length?' · Concentration: '+breached.join(', '):'');
+}
 function size() {
+  heat();
   if (!selected) return;
   const r = selected;
+  const entry = Number(el('fill').value);
   const capital = Math.max(0, Number(el('capital').value));
-  const riskBudget = capital * Math.min(100, Math.max(0, Number(el('risk-pct').value))) / 100;
-  const costs = r.entry * Math.min(100, Math.max(0, Number(el('cost').value))) / 100;
-  const lossPerShare = r.risk + costs;
-  const shares = Math.floor(Math.min(riskBudget / lossPerShare, capital / (r.entry + costs)));
-  el('pnl').textContent = shares + ' shares · Net T1 ' + money(shares * (r.target - r.entry - costs)) + ' · Net T2 ' + money(shares * (r.target2 - r.entry - costs)) + ' · Modeled stop loss ' + money(shares * lossPerShare) + '. Gaps and slippage can increase loss.';
+  const scale = data.regime_gate ? r.risk_scale : 1;
+  const riskBudget = capital * Math.min(100, Math.max(0, Number(el('risk-pct').value))) / 100 * scale;
+  const rate = Math.min(100, Math.max(0, Number(el('cost').value))) / 100;
+  const dp = Math.max(0, Number(el('dp').value));
+  const loss = entry-r.stop;
+  const t1 = r.resistance == null ? entry+1.5*loss : Math.min(entry+1.5*loss, r.resistance);
+  const t2 = entry+2.5*loss;
+  const rr = loss>0 ? (t1-entry)/loss : 0;
+  let reason = '';
+  if (r.status==='Extended' || entry>r.max_chase) reason = 'Extended or above the maximum chase price.';
+  else if (entry<r.trigger || loss<=0) reason = 'Proposed fill is below the trigger or fails the stop check.';
+  else if (rr<1.25) reason = 'Less than 1.25R of gross room to Target 1 at this fill.';
+  else if (scale===0) reason = 'The experimental regime gate blocks new risk.';
+  const mode=el('exit-mode').value;
+  el('exit-detail').textContent = mode==='fixed' ? 'Fixed exit: close the full position at T2, invalidation, or session 10. T1 is a checkpoint.' : 'Hybrid exit: partial at T1, then trail the remainder using a daily close below the 10-day EMA, with a session-20 cap.';
+  el('track').disabled=true;
+  el('untrack').disabled=!tracked[r.ticker];
+  eligible=false;
+  if(reason){el('pnl').textContent='Sizing unavailable. '+reason; return;}
+  const lossPerShare = loss + (entry+r.stop)*rate/2;
+  const shares = Math.max(0,Math.floor(Math.min((riskBudget-dp)/lossPerShare,capital/(entry*(1+rate/2)))));
+  const stopRisk=shares*lossPerShare+(shares?dp:0);
+  const pnl=(target, quantity)=>quantity*(target-entry-(entry+target)*rate/2)-(quantity?dp:0);
+  el('pnl').textContent = shares+' shares · T1 '+money(t1)+' · T2 '+money(t2)+' · '+num(rr)+'R gross at T1 · Net all-out T1 '+money(pnl(t1,shares))+' · Net all-out T2 '+money(pnl(t2,shares))+(mode==='hybrid' && shares>=2?' · Net half T1 / half T2 '+money(pnl(t1,Math.floor(shares/2))+pnl(t2,Math.ceil(shares/2))):'')+' · Modeled stop loss '+money(stopRisk)+'. Gaps may increase the loss.';
+  const others=Object.entries(tracked).filter(([ticker])=>ticker!==r.ticker).map(([,value])=>value);
+  if(shares && others.length<(r.slots || 6) && others.filter(row=>r.industry && row.industry===r.industry).length<2 && others.reduce((sum,row)=>sum+row.risk,0)+stopRisk<=capital*.03){
+    eligible={risk:stopRisk, shares, industry:r.industry}; el('track').disabled=false;
+  }
 }
+function saveTracked() {try{localStorage.setItem("swing-desk-dev-tracked",JSON.stringify(tracked));}catch{} size();}
+el('track').onclick=()=>{if(selected && eligible){tracked[selected.ticker]=eligible;saveTracked();}};
+el('untrack').onclick=()=>{if(selected){delete tracked[selected.ticker];saveTracked();}};
 function showPlan(r) {
   selected = r;
-  el('levels').textContent = r.ticker + ' · ' + r.quality + '. Watch for a move above ₹' + num(r.trigger) + '; scenario entry ₹' + num(r.entry) + '. Exit on invalidation at ₹' + num(r.stop) + '. Consider a partial exit at T1 ₹' + num(r.target) + '; T2 ₹' + num(r.target2) + ' assumes resistance clears. Reassess at session 3 and end the model trade by session 10. ATR(14) ₹' + num(r.atr) + '. Nearest overhead swing high: ' + (r.resistance == null ? 'none found' : '₹' + num(r.resistance)) + '.';
-  el('prompt').value = 'Review the ' + r.ticker + '.NS ' + r.setup + ' swing setup as of ' + data.session + '. Verify daily data, trigger ₹' + num(r.trigger) + ', scenario entry ₹' + num(r.entry) + ', stop ₹' + num(r.stop) + ', modeled targets ₹' + num(r.target) + ' and ₹' + num(r.target2) + '. Identify resistance, earnings if verified, and reasons to avoid the trade. Keep tool output compact. Research only; do not place orders.';
+  el("company").href = "https://www.screener.in/company/" + encodeURIComponent(r.ticker) + "/";
+  const instruction={Watch:'Watch for a move through',Triggered:'Signal already triggered at',Extended:'Extended beyond'};
+  el('levels').textContent = r.ticker+' · '+r.quality+'. '+instruction[r.status]+' ₹'+num(r.trigger)+'. Maximum modeled chase ₹'+num(r.max_chase)+'. Stop ₹'+num(r.stop)+'. ATR(14) ₹'+num(r.atr)+'. Overhead resistance '+(r.resistance==null?'unavailable':'₹'+num(r.resistance))+'.';
+  if (r.sector_rs != null) el('levels').textContent += ' Industry relative return '+num(100*r.sector_rs)+' percentage points.';
+  el('fill').value=num(r.entry);
+  el('flags').textContent = r.flags.length ? r.flags.map(flag=>flag.type+' '+flag.date+' ('+flag.source+')').join(' · ') : data.flags_loaded?'No matching event in the supplied file. Check coverage.':'Event and surveillance coverage unavailable.';
+  el('prompt').value = 'Review the '+r.ticker+'.NS '+r.setup+' swing setup as of '+data.session+'. Verify data, trigger ₹'+num(r.trigger)+', maximum entry ₹'+num(r.max_chase)+', stop ₹'+num(r.stop)+', overhead resistance and any sourced earnings or exchange surveillance notices. Research only; do not place orders.';
   el('copy').disabled=false;
   size();
   el('plan').scrollIntoView({block:'start'});
@@ -78,6 +134,23 @@ function showPlan(r) {
 function render() {
   if (!data) { el('source').textContent = 'Run scan.py to load the latest completed session.'; return; }
   const c = data.coverage;
+  const m=data.context;
+  el('market-summary').textContent = m ? m.regime+' · NSE breadth '+m.coverage+' / '+data.universe+' · Above EMA20 '+pct(m.breadth20)+' · Above EMA50 '+pct(m.breadth50)+' · Net 20-day highs/lows '+pct(m.net_high_low) : 'Official index and breadth context unavailable.';
+  el('market-detail').textContent = m ? 'Nifty 50 '+num(m.nifty)+' (EMA20 '+num(m.nifty20)+', EMA50 '+num(m.nifty50)+') · Midcap 150 '+num(m.midcap)+' (EMA20 '+num(m.midcap20)+', EMA50 '+num(m.midcap50)+') · India VIX '+num(m.vix) : '';
+  el('rules-summary').textContent='Active model: '+data.rules+' · Regime sizing '+(data.regime_gate?'enabled':'research only')+' · '+(data.adjustments_loaded?'Supplied corporate-action factors applied where available.':'Price-basis breaks excluded pending adjustment review.');
+  el('exclusions').replaceChildren(...Object.entries(data.exclusions).map(([reason,symbols])=>{
+    const p=document.createElement('p');p.textContent=reason+' ('+symbols.length+'): '+symbols.join(', ');return p;
+  }));
+  if (data.backtest) {
+    el('validation').hidden=false;
+    el('metrics-backtest').replaceChildren(...Object.entries(data.backtest).map(([mode,results])=>{
+      const p=document.createElement('p');
+      p.textContent=mode+': '+results.closed_trades+' closed trades, '+results.open_positions+' still open · Win rate '+pct(results.win_rate)+' · Expectancy '+num(results.expectancy_r)+'R · Profit factor '+num(results.profit_factor)+' · Max drawdown '+pct(results.max_drawdown)+' · Ending equity '+money(results.ending_equity)+(data.point_in_time_roster?' · Supplied dated rosters.':' · Single roster; survivorship bias applies.');
+      const detail=document.createElement('p');
+      detail.textContent=Object.entries(results.by_regime).map(([regime, group])=>regime+' '+group.trades+' trades, '+num(group.expectancy_r)+'R').join(' · ');
+      const section=document.createElement('section'); section.append(p,detail); return section;
+    }));
+  }
   const partial = c.screened !== data.universe;
   el('source').textContent = [partial ? 'Partial coverage' : 'Full coverage', 'Session ' + data.session, 'Universe: ' + data.constituents, 'Prices: ' + data.price_source, 'Minimum turnover ₹' + data.min_turnover + ' crore'].join(' · ');
   if (data.session !== data.expected_date) {
@@ -91,6 +164,10 @@ function render() {
     box.append(strong, label); return box;
   }));
   const matching = data.candidates.filter(r => ['setup','status','quality'].every(k => el(k).value === 'All' || el(k).value === r[k]) && r.ticker.toLowerCase().includes(el('search').value.toLowerCase().trim()));
+  const sort=el('sort').value;
+  if(sort==='setup') matching.sort((a,b)=>a.setup.localeCompare(b.setup)||a.ticker.localeCompare(b.ticker));
+  else if(sort==='upside') matching.sort((a,b)=>b.target/b.entry-a.target/a.entry);
+  else if(sort!=='rank') matching.sort((a,b)=>b[sort]-a[sort]);
   el('empty').textContent = matching.length ? '' : 'No candidates match the current filters and available data.';
   el('rows').replaceChildren(...matching.map(r => {
     const tr=document.createElement('tr');
@@ -102,11 +179,20 @@ function render() {
     chart.target='_blank'; chart.rel='noopener'; chart.textContent='TradingView'; tr.insertCell().append(chart);
     const research=document.createElement('button'); research.textContent='Plan';
     research.addEventListener('click', () => showPlan(r));
+    tr.insertCell().textContent=r.flags.length ? r.flags.map(flag=>flag.type).join(', ') : '—';
     tr.insertCell().append(research); return tr;
   }));
 }
-['setup','status','quality','search'].forEach(id => el(id).addEventListener('input',render));
-['capital','risk-pct','cost'].forEach(id => el(id).addEventListener('input',size));
+el('vibe-url').addEventListener('change', () => {
+  try {
+    const url = new URL(el('vibe-url').value);
+    if (!['https:', 'http:'].includes(url.protocol)) throw new Error();
+    el('vibe').href = url.href;
+    el('copy-status').textContent='';
+  } catch {el('copy-status').textContent='Enter an HTTP or HTTPS address.';}
+});
+['setup','status','quality','search','sort'].forEach(id => el(id).addEventListener('input',render));
+['capital','risk-pct','cost','fill','dp','exit-mode'].forEach(id => el(id).addEventListener('input',size));
 el('copy').addEventListener('click',async () => {
   try { await navigator.clipboard.writeText(el('prompt').value); el('copy-status').textContent='Copied.'; }
   catch { el('prompt').select(); el('copy-status').textContent='Prompt selected. Press Ctrl+C to copy.'; }

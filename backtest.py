@@ -1,0 +1,129 @@
+"""Daily-bar portfolio simulator with explicit fill ordering and costs."""
+import math
+from statistics import mean
+from strategy import ema
+
+
+def fill_price(bar, trigger, maximum):
+    high, opening = bar[0], bar[6]
+    if opening > maximum or high < trigger:
+        return None
+    return max(opening, trigger)
+
+
+def simulate(sessions, signals, mode="fixed", starting_cash=100_000, rate=.0035, dp=20, adjustments=None):
+    cash = starting_cash
+    positions, trades = {}, []
+    histories = {}
+    peak = starting_cash
+    drawdown = 0
+    pending = []
+    equity_curve = []
+
+    def close_part(position, price, quantity):
+        nonlocal cash
+        revenue = price * quantity * (1-rate/2) - dp
+        cash += revenue
+        position["proceeds"] += revenue
+        position["shares"] -= quantity
+
+    for number, (date, data) in enumerate(sessions):
+        prices = data["securities"]
+        adjustments = adjustments or {}
+        for symbol, position in positions.items():
+            factor = adjustments.get((symbol,date))
+            if factor:
+                position["shares"] /= factor
+                for key in ("fill","stop","last","t1","t2"):
+                    position[key] *= factor
+                histories[symbol] = [x*factor for x in histories.get(symbol,[])]
+
+        for symbol in set(positions) | {x["ticker"] for x in pending}:
+            if symbol not in histories:
+                prior = sessions[max(0,number-10):number]
+                histories[symbol] = [s["securities"][symbol][2] for _,s in prior if symbol in s["securities"]]
+            if symbol in prices:
+                histories[symbol].append(prices[symbol][2])
+        equity = cash + sum(p["shares"] * p["last"] for p in positions.values())
+        for signal in pending:
+            symbol = signal["ticker"]
+            bar = prices.get(symbol)
+            if not bar or (symbol,date) in adjustments or symbol in positions or len(positions) >= signal.get("slots", 6):
+                continue
+            if signal["industry"] and sum(p["industry"] == signal["industry"] for p in positions.values()) >= 2:
+                continue
+            fill = fill_price(bar, signal["trigger"], signal["trigger"] + .35*signal["atr"])
+            if fill is None or fill <= signal["stop"]:
+                continue
+            risk = fill - signal["stop"]
+            resistance = signal["resistance"]
+            if resistance is not None and (resistance-fill)/risk < 1.25:
+                continue
+            stop_cost = risk + (fill+signal["stop"])*rate/2
+            budget = min(equity*.005*signal.get("risk_scale", 1),
+                         equity*.03 - sum(p["initial_risk"] for p in positions.values()))
+            shares = min(math.floor((budget-dp)/stop_cost), math.floor(cash/(fill*(1+rate/2))))
+            if shares <= 0:
+                continue
+            cost = shares*fill*(1+rate/2)
+            cash -= cost
+            positions[symbol] = {"industry":signal["industry"],"date":date,"number":number,
+                "fill":fill,"stop":signal["stop"],"shares":shares,"cost":cost,"proceeds":0,
+                "initial_risk": shares*stop_cost+dp,"last":fill,
+                "t1":min(fill+1.5*risk,resistance) if resistance else fill+1.5*risk,
+                "t2":fill+2.5*risk,"partial":False,"exit_next":False,
+                "regime":signal.get("regime","Unknown")}
+        for symbol, position in list(positions.items()):
+            bar = prices.get(symbol)
+            if not bar:
+                continue
+            if number > position["number"] and (symbol,date) not in adjustments and not math.isclose(bar[4], position["last"],abs_tol=.1,rel_tol=.001):
+                raise ValueError(f"Unresolved price-basis change for open position {symbol} on {date}")
+            high, low, close = bar[:3]
+            opening = bar[6]
+            stop = position["stop"]
+            position["last"] = close
+            age = number-position["number"]+1
+            price, reason = None, None
+            if position["exit_next"]:
+                price, reason = opening, "trail"
+            elif number > position["number"] and opening <= stop:
+                price, reason = opening, "gap stop"
+            elif low <= stop:
+                price, reason = stop, "stop"
+            elif mode == "fixed" and high >= position["t2"]:
+                price, reason = position["t2"], "T2"
+            elif mode == "hybrid" and not position["partial"] and high >= position["t1"] and position["shares"] >= 2:
+                close_part(position, position["t1"], position["shares"]//2)
+                position["partial"] = True
+                position["stop"] = position["fill"] * (1+rate)
+            if price is None and age >= (10 if mode == "fixed" else 20):
+                price, reason = close, "time"
+            if price is None and mode == "hybrid" and position["partial"] and len(histories[symbol]) >= 10 and close < ema(histories[symbol][-30:],10):
+                position["exit_next"] = True
+            if price is not None:
+                close_part(position, price, position["shares"])
+                pnl = position["proceeds"] - position["cost"]
+                trades.append({"ticker":symbol,"entry":position["date"],"exit":date,
+                    "pnl":pnl,"r":pnl/position["initial_risk"],"reason":reason,"regime":position["regime"]})
+                del positions[symbol]
+        equity = cash + sum(p["last"]*p["shares"] for p in positions.values())
+        peak = max(peak,equity)
+        drawdown = max(drawdown,1-equity/peak)
+        equity_curve.append([date, round(equity,2)])
+        pending = signals.get(date, [])
+    winners = [t["r"] for t in trades if t["r"] > 0]
+    losers = [t["r"] for t in trades if t["r"] < 0]
+    def average(values):
+        return mean(values) if values else None
+    positive = sum(t["pnl"] for t in trades if t["pnl"] > 0)
+    negative = -sum(t["pnl"] for t in trades if t["pnl"] < 0)
+    by_regime = {}
+    for regime in sorted({t["regime"] for t in trades}):
+        group = [t["r"] for t in trades if t["regime"] == regime]
+        by_regime[regime] = {"trades":len(group),"expectancy_r":mean(group)}
+    return {"closed_trades":len(trades),"open_positions":len(positions),"win_rate":len(winners)/len(trades) if trades else None,
+            "expectancy_r":average([t["r"] for t in trades]),"average_win_r":average(winners),
+            "average_loss_r":average(losers),"profit_factor":positive/negative if negative else None,
+            "max_drawdown":drawdown,"ending_equity":equity_curve[-1][1],"by_regime":by_regime,
+            "trades":trades,"equity":equity_curve}

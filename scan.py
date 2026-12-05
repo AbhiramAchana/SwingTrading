@@ -12,6 +12,8 @@ import urllib.parse
 import urllib.request
 import webbrowser
 import nse
+import strategy
+import backtest
 
 ROOT = pathlib.Path(__file__).resolve().parent
 CACHE = ROOT / "cache"
@@ -127,77 +129,195 @@ def assess(symbol, industry, rows, benchmark, min_turnover):
 
 def scan(args):
     CACHE.mkdir(exist_ok=True)
-    roster = constituents(args.constituents)
+    roster_archive = []
+    if args.roster_dir:
+        for file in sorted(args.roster_dir.glob("????-??-??.csv")):
+            effective = dt.date.fromisoformat(file.stem).isoformat()
+            roster_archive.append((effective, constituents(file)))
+        if not roster_archive:
+            raise ValueError("No dated constituent files in --roster-dir")
+    else:
+        roster = constituents(args.constituents)
+
+    def roster_on(date):
+        if not roster_archive:
+            return roster
+        match = next((members for effective, members in reversed(roster_archive)
+                      if effective <= date), None)
+        if match is None:
+            raise ValueError(f"No point-in-time roster available on {date}")
+        return match
     today = dt.datetime.now(IST)
-    cutoff = today.date()
-    if today.time() < dt.time(16, 0):
+    cutoff = args.backtest_end or today.date()
+    if not args.backtest_end and today.time() < dt.time(16, 0):
         cutoff -= dt.timedelta(days=1)
     while args.source == "yahoo" and cutoff.weekday() >= 5:
         cutoff -= dt.timedelta(days=1)
     sessions = None
     if args.source == "nse":
-        sessions = nse.history(cutoff, CACHE / "nse")
+        required = (253 if args.rules in ("leadership","leader-baseline") else 61) + args.backtest_sessions
+        sessions = nse.read_history(cutoff, args.history_dir, required) if args.history_dir else nse.history(cutoff, CACHE / "nse", required)
         benchmark = [[day, *data["index"], 0] for day, data in sessions]
     else:
         benchmark = bars(BENCHMARK, cutoff.isoformat())
     if len(benchmark) < 60:
         raise ValueError("Nifty 50 benchmark has fewer than 60 usable daily bars.")
     session = benchmark[-1][0]
-    watchlist = list(roster)[:args.limit] if args.limit else list(roster)
+    if args.require_session and session != args.require_session:
+        raise ValueError(f"Latest official session is {session}, expected {args.require_session}")
+    current_roster = roster_on(session)
+    watchlist = list(current_roster)[:args.limit] if args.limit else list(current_roster)
 
-    def evaluate(symbol):
-        if sessions:
-            status, rows = nse.stock_history(symbol, sessions)
-            if status != "screened":
-                return status, None
-            return assess(symbol, roster[symbol], rows, benchmark, args.min_turnover * 10_000_000)
-        try:
-            rows = bars(symbol + ".NS", session)
-        except RuntimeError:
-            return "unavailable", None
-        return assess(symbol, roster[symbol], rows, benchmark, args.min_turnover * 10_000_000)
+    flags = strategy.risk_flags(args.risk_flags)
+    adjustments = strategy.corporate_actions(args.corporate_actions)
+    strict = args.rules in ("tight","leadership")
+    history_size = 252 if args.rules in ("leadership","leader-baseline") else 60
+    amount = args.min_turnover * 10_000_000
+    exclusions = {}
 
-    coverage = {"screened": 0, "stale": 0, "short history": 0, "unavailable": 0,
-                "no NSE bar": 0, "price-basis review": 0}
-    candidates = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-        for count, (status, data) in enumerate(pool.map(evaluate, watchlist), 1):
-            coverage[status] += 1
+    def screening(window, index):
+        current = roster_on(index[-1][0])
+        members = list(current)[:args.limit] if args.limit else list(current)
+        def evaluate(symbol):
+            if window:
+                status, rows = nse.stock_history(symbol, window, history_size, strict, adjustments)
+                if status != "screened":
+                    return status, []
+                return status, rows
+            try:
+                return "screened", bars(symbol + ".NS", session)
+            except RuntimeError:
+                return "unavailable", []
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+            entries = dict(zip(members, pool.map(evaluate, members)))
+        histories = {s: rows for s,(status,rows) in entries.items() if status == "screened"}
+        context = strategy.market_context(window, histories, current) if window else None
+        day = dt.date.fromisoformat(index[-1][0])
+        screened = []
+        for symbol, (status, rows) in entries.items():
+            data = None
+            applicable = [flag for flag in flags[symbol] if
+                (0 <= (dt.date.fromisoformat(flag["date"])-day).days <= 10
+                 if flag["type"] in ("earnings","ex-date") else
+                 dt.date.fromisoformat(flag["date"]) <= day <= dt.date.fromisoformat(flag.get("end_date") or flag["date"]))]
+            if status == "screened":
+                if args.block_flagged and applicable:
+                    status = "event or surveillance"
+                elif args.rules in ("tight","leadership"):
+                    relative = context["sector_rs"].get(current[symbol])
+                    status, data = strategy.experimental(symbol, current[symbol], rows, index,
+                        amount, args.rules, relative)
+                else:
+                    status, data = assess(symbol, current[symbol], rows, index, amount)
+                    if data and args.rules == "leader-baseline":
+                        prices = [row[3] for row in rows]
+                        rs60 = prices[-1]/prices[-61] - index[-1][3]/index[-61][3]
+                        if not strategy.leadership(rows, rs60):
+                            data = None
+                    if data and context:
+                        data["sector_rs"] = context["sector_rs"].get(current[symbol])
+            if data and args.sector_floor is not None:
+                sector_strength = data.get("sector_rs")
+                if sector_strength is None or sector_strength*100 < args.sector_floor:
+                    status, data = "sector leadership", None
             if data:
-                candidates.append(data)
-            if count % 25 == 0 or count == len(watchlist):
-                print(f"Checked {count}/{len(watchlist)} symbols", flush=True)
+                data["max_chase"] = data["trigger"] + .35*data["atr"]
+                data["flags"] = applicable
+                data["regime"] = context["regime"] if context else "Unknown"
+                data["risk_scale"] = context["risk_scale"] if args.regime_gate and context and context["regime"] != "Unknown" else (0 if args.regime_gate else 1)
+                data["slots"] = 3 if data["risk_scale"] == .5 else 6
+            screened.append((symbol,status,data))
+        return screened, context
+
+    screened, context = screening(sessions, benchmark)
+    coverage = dict.fromkeys(("screened","stale","short history","unavailable","no NSE bar",
+        "price-basis review","non-EQ series","tradeability filter","event or surveillance","sector leadership"),0)
+    candidates = []
+    for symbol, status, data in screened:
+        coverage[status] += 1
+        if status != "screened":
+            exclusions.setdefault(status, []).append(symbol)
+        if data:
+            candidates.append(data)
+    experiments = None
+    if args.backtest_sessions:
+        start = len(sessions) - args.backtest_sessions
+        signals = {}
+        for i in range(start-1,len(sessions)-1):
+            eligible, _ = screening(sessions[:i+1],benchmark[:i+1])
+            signals[sessions[i][0]] = sorted((r for _,_,r in eligible
+                if r and r["quality"] == "Plan ready" and r["risk_scale"] > 0),
+                key=lambda r:(r["score"],r["ticker"]),reverse=True)
+        experiments = {mode:backtest.simulate(sessions[start-1:],signals,mode,
+            args.backtest_capital,args.round_trip_cost/100,args.dp_fee,adjustments) for mode in ("fixed","hybrid")}
     candidates.sort(key=lambda row: row["score"], reverse=True)
     return {
         "session": session, "expected_date": cutoff.isoformat(),
-        "universe": len(roster), "attempted": len(watchlist), "coverage": coverage,
+        "universe": len(current_roster), "attempted": len(watchlist), "coverage": coverage,
         "min_turnover": args.min_turnover, "candidates": candidates,
-        "constituents": "User-supplied CSV" if args.constituents else "Nifty Indices",
+        "exclusions": exclusions, "context": context, "rules": args.rules,
+        "flags_loaded": bool(args.risk_flags), "backtest": experiments,
+        "regime_gate": args.regime_gate, "adjustments_loaded": bool(args.corporate_actions),
+        "constituents": "Dated constituent archive" if args.roster_dir else "User-supplied CSV" if args.constituents else "Nifty Indices",
+        "point_in_time_roster": bool(args.roster_dir),
         "price_source": "NSE official cash bhavcopy and index closes" if sessions else "Yahoo Finance daily OHLCV",
     }
 
 
-def report(result):
+def report(result, name="Latest scan.html"):
     template = (ROOT / "dashboard.html").read_text(encoding="utf-8")
     data = json.dumps(result, ensure_ascii=False).replace("<", "\\u003c")
-    path = ROOT / "Latest scan.html"
+    path = ROOT / name
     path.write_text(template.replace("/*SCAN_DATA*/ null", data), encoding="utf-8")
     return path
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--constituents", type=pathlib.Path, help="Official CSV downloaded manually")
+    universe = parser.add_mutually_exclusive_group()
+    universe.add_argument("--constituents", type=pathlib.Path, help="Official CSV downloaded manually")
+    universe.add_argument("--roster-dir", type=pathlib.Path, help="Point-in-time constituent CSVs named by effective YYYY-MM-DD")
     parser.add_argument("--min-turnover", type=float, default=10, help="20-day average daily turnover, in crore INR")
     parser.add_argument("--limit", type=int, choices=range(1, 501), metavar="1-500", help="Smaller diagnostic scan")
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--source", choices=("nse", "yahoo"), default="nse")
+    parser.add_argument("--result-json", type=pathlib.Path, help="Save machine-readable scan and replay results")
+    parser.add_argument("--report-name", default="Latest scan.html", help="Local HTML output filename")
     parser.add_argument("--publish-dir", type=pathlib.Path, help="Write an index.html snapshot for static hosting")
+    parser.add_argument("--rules", choices=("baseline","tight","leader-baseline","leadership"), default="baseline")
+    parser.add_argument("--sector-floor", type=float, help="Optional minimum industry-proxy 20-day RS versus Nifty 50, in percentage points")
+    parser.add_argument("--regime-gate", action="store_true", help="Apply experimental market-regime sizing")
+    parser.add_argument("--risk-flags", type=pathlib.Path, help="Verified event and surveillance CSV")
+    parser.add_argument("--block-flagged", action="store_true")
+    parser.add_argument("--corporate-actions", type=pathlib.Path, help="Verified split and bonus factors CSV")
+    parser.add_argument("--require-session", help="Keep prior report if latest session differs (YYYY-MM-DD)")
+    parser.add_argument("--history-dir", type=pathlib.Path, help="Read a complete normalized NSE archive without downloading")
+    parser.add_argument("--backtest-end", type=dt.date.fromisoformat, help="Replay cutoff, YYYY-MM-DD")
+    parser.add_argument("--backtest-sessions", type=int, default=0)
+    parser.add_argument("--backtest-capital", type=float, default=100000)
+    parser.add_argument("--round-trip-cost", type=float, default=.35, help="Percent including slippage")
+    parser.add_argument("--dp-fee", type=float, default=20)
     args = parser.parse_args()
+    if args.source != "nse" and (args.rules != "baseline" or args.regime_gate or args.backtest_sessions or args.corporate_actions or args.sector_floor is not None):
+        parser.error("Experimental rules, regime gating, adjustments and backtests require NSE data")
+    if args.sector_floor is not None and not math.isfinite(args.sector_floor):
+        parser.error("--sector-floor must be finite")
+    if args.block_flagged and not args.risk_flags:
+        parser.error("--block-flagged requires --risk-flags")
+    if args.backtest_sessions < 0 or (not args.history_dir and args.backtest_sessions > 450):
+        parser.error("Use 0–450 online replay sessions, or supply --history-dir for a longer replay")
+    if not all(math.isfinite(v) and v >= 0 for v in (args.backtest_capital,args.round_trip_cost,args.dp_fee)) or args.backtest_capital <= 0 or args.round_trip_cost >= 100:
+        parser.error("Invalid backtest cost or capital assumptions")
+
     if not math.isfinite(args.min_turnover) or args.min_turnover < 0:
         parser.error("--min-turnover must be finite and non-negative")
+    if pathlib.Path(args.report_name).name != args.report_name or not args.report_name.endswith(".html"):
+        parser.error("--report-name must be a local HTML filename")
     try:
-        path = report(scan(args))
+        result = scan(args)
+        path = report(result, args.report_name)
+        if args.result_json:
+            args.result_json.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
     except (OSError, ValueError, RuntimeError) as error:
         parser.exit(1, f"Scan failed: {error}\nAny previous report was kept.\n")
     print(f"Saved {path}", flush=True)
