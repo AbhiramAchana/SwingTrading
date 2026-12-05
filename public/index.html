@@ -54,6 +54,11 @@ footer{margin-top:24px;padding-top:10px;border-top:1px solid var(--border);color
   .layout{display:block}aside{height:auto;z-index:4;padding:10px 14px;border-right:0;border-bottom:1px solid var(--border)}
   .brand{margin:0 0 6px;font-size:1rem}nav{display:flex;overflow:auto}nav a{padding:6px 8px;font-size:.88rem}
 }
+@media(min-width:721px){
+  #swing-table th:first-child,#swing-table td:first-child{
+    position:sticky;left:0;z-index:1;background:var(--panel);box-shadow:1px 0 var(--border);
+  }
+}
 @media(max-width:720px){
   .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
   .card-table{overflow:visible}.card-table table,.card-table tbody{display:block}
@@ -288,7 +293,7 @@ window.addEventListener('hashchange',()=>showView(location.hash.slice(1),true));
 showView(location.hash.slice(1));
 const catalog = data?.ticker_catalog || [];
 const companyNames = new Map(catalog);
-const pageSize = 12;
+const pageSize = 5;
 let page = 0;
 const num = value => value == null ? '—' : value.toFixed(2);
 let selected;
