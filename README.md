@@ -65,3 +65,36 @@ experiments. Use `python refresh_dev.py` for the local dev dashboard.
 - For a local daily refresh, run `Schedule dev refresh.ps1 -Register` in
   PowerShell. It registers a Windows task at 17:30 IST, keeps the old report
   if the current session is not available, and never pushes or deploys.
+
+## NSE intraday lab
+
+The opening-range lab adapts the scanner, entry, exit, sizing, risk and replay
+ideas from [day-trader-skill](https://github.com/Jakeschincariol/day-trader-skill)
+by Jake Schincariol (MIT, reviewed at revision 3d0f4ef). Swing Desk implements
+these calculations locally. The upstream Codex skills are optional and use
+their own US-market assumptions.
+
+Run `python refresh_dev.py` to regenerate the local dashboard, then expand
+**NSE intraday lab**. Upload an export of historical five-minute NSE cash
+equity bars with this header:
+
+```csv
+symbol,timestamp,open,high,low,close,volume
+EXAMPLE,2026-12-04T09:15:00+05:30,100,101,99,100.50,1250
+```
+
+Timestamps must be bar-opening times in IST. Use official NSE session dates
+and regular 09:15–15:30 sessions. Include the three opening bars and continuous
+bars through the exit or 15:20. The parser validates OHLC, rejects duplicate
+intervals, and skips unfinished bars. It does not fetch or verify a live quote,
+confirm exchange membership, or schedule alerts. Opening-range confirmations
+use an optional volume multiple of the opening range average. A completed
+confirmation can fill on the next bar open if it remains within the chase
+limit. Simulated costs and risk are in INR. Each stock-session is independent,
+with no assumption about portfolio-level fills or simultaneous capital.
+
+The existing end-of-day scan remains the watchlist and longer-horizon replay.
+The lab adds a shorter-horizon replay, and links to official NSE announcements
+and board meetings for manual catalyst checks. Broker execution, US political
+disclosures and SEC or Alpaca integrations are outside the Swing Desk lab.
+The dashboard does not transmit imported CSVs or place orders.

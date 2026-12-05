@@ -266,6 +266,8 @@ def scan(args):
 
 def report(result, name="Latest scan.html"):
     template = (ROOT / "dashboard.html").read_text(encoding="utf-8")
+    script = (ROOT / "intraday.js").read_text(encoding="utf-8-sig")
+    template = template.replace("/*INTRADAY_MODULE*/", script)
     data = json.dumps(result, ensure_ascii=False).replace("<", "\\u003c")
     path = ROOT / name
     path.write_text(template.replace("/*SCAN_DATA*/ null", data), encoding="utf-8")

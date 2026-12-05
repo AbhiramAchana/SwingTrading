@@ -55,9 +55,29 @@ th{color:#b6c3cf;font-size:.9rem}td:first-child{font-weight:700}
 <p id="heat"></p>
 <div class="controls"><a id="company" href="https://www.screener.in/" target="_blank" rel="noopener">Open Screener.in</a></div>
 </section>
+<details class="panel" id="intraday">
+<summary>NSE intraday lab</summary>
+<p>Replay long opening-range breakouts on five-minute NSE cash-equity bars. Regular sessions only. Use the official exchange calendar to verify session dates.</p>
+<p>Load a CSV with <code>symbol,timestamp,open,high,low,close,volume</code>. Timestamps mark bar openings in IST, for example <code>2026-12-04T09:15:00+05:30</code>. Files stay in this browser.</p>
+<input id="intraday-file" type="file" accept=".csv,text/csv" aria-label="Five-minute NSE bars CSV">
+<div class="controls">
+<label>Risk per setup ₹ <input id="day-risk" type="number" min="1" value="500"></label>
+<label>Position cap ₹ <input id="day-cap" type="number" min="1" value="25000"></label>
+<label>Target R <input id="day-r" type="number" min="1" step=".1" value="2"></label>
+<label>Volume multiple <input id="day-volume" type="number" min="0" step=".1" value="1.2"></label>
+<button id="day-run" type="button" disabled>Run intraday replay</button>
+</div>
+<p id="day-status" role="status"></p>
+<div class="scroller"><table><thead><tr><th>Session</th><th>Symbol</th><th>Status</th><th>Trigger ₹</th><th>Confirmed IST</th><th>Entry ₹</th><th>Stop ₹</th><th>Target ₹</th><th>Shares</th><th>Exit IST</th><th>Exit ₹</th><th>Net ₹</th><th>R</th></tr></thead><tbody id="day-rows"></tbody></table></div>
+<p>The 09:15–09:30 range sets the trigger and midpoint stop. Confirmation requires a completed close above the range by 14:00. The simulator uses the next bar’s open, skips gaps above the chase limit, checks the stop before the target when both trade in one bar, and exits at the 15:20 open. Each symbol-session is replayed independently.</p>
+<p><a target="_blank" rel="noopener" href="https://www.nseindia.com/companies-listing/corporate-filings-announcements">NSE corporate announcements</a> · <a target="_blank" rel="noopener" href="https://www.nseindia.com/companies-listing/corporate-filings-board-meetings">NSE board meetings</a></p>
+</details>
 <section class="panel" id="validation" hidden><h2>Historical replay</h2><div id="metrics-backtest"></div></section>
 <section class="panel"><h2>Screen rules</h2><p id="rules-summary"></p><p>Baseline rules: close above the 20-day average, 20-day average above the 50-day average, positive 20-session relative return against the Nifty 50, and minimum average turnover. Breakouts require volume at least 1.25 times the prior 20-session average. Pullbacks close within 3% above the 20-day average. Tight consolidations have a five-session range at most 4.5% of the close.</p><p>Target 1 is 1.5 times stop distance, capped at the nearest confirmed swing high above entry. Target 2 is a 2.5R extension for scenarios where resistance clears. Plans with less than 1.25R room at Target 1 are flagged. Ranking prioritizes non-extended setups and room to Target 1, followed by relative strength and volume.</p></section>
 </main>
+<script>
+/*INTRADAY_MODULE*/
+</script>
 <script>
 const data = /*SCAN_DATA*/ null;
 const el = id => document.getElementById(id);
@@ -180,6 +200,51 @@ function render() {
 }
 ['setup','status','quality','search','sort'].forEach(id => el(id).addEventListener('input',render));
 ['capital','risk-pct','cost','fill','dp','exit-mode'].forEach(id => el(id).addEventListener('input',size));
+let intradayRows;
+const intradayFile = el('intraday-file');
+intradayFile.addEventListener('change',async () => {
+  const file = intradayFile.files[0];
+  intradayRows = null;
+  el('day-run').disabled = true;
+  el('day-rows').replaceChildren();
+  if (!file) {el('day-status').textContent='Choose a CSV to begin.';return;}
+  try {
+    if (file.size > 20*1024*1024) throw new Error('CSV must be 20 MB or smaller.');
+    const parsed = parseIntraday(await file.text());
+    if (intradayFile.files[0] !== file) return;
+    if (!parsed.length) throw new Error('No completed bars found.');
+    intradayRows = parsed;
+    el('day-run').disabled = false;
+    el('day-status').textContent = parsed.length+' symbol-sessions loaded.';
+  } catch (error) {
+    if (intradayFile.files[0] === file) el('day-status').textContent = error.message;
+  }
+});
+el('day-run').addEventListener('click', () => {
+  if (!intradayRows) return;
+  const read = id => el(id).value === '' ? NaN : Number(el(id).value);
+  const settings = {capital:read('capital'), positionCap:read('day-cap'),risk:read('day-risk'),
+    reward:read('day-r'),volumeMultiple:read('day-volume'),rate:read('cost')/100,flat:read('dp')};
+  if (Object.values(settings).some(v=>!Number.isFinite(v) || v<0) || settings.reward<1 ||
+      settings.positionCap<=0 || settings.risk<=0 || settings.capital<=0 || settings.rate>=1) {
+    el('day-status').textContent='Check the lab inputs and the account and cost inputs in Trade plan.';
+    el('day-rows').replaceChildren();
+    return;
+  }
+  const results = intradayRows.map(row=>replaySession(row,settings));
+  const closed = results.filter(r=>r.pnl != null);
+  el('day-status').textContent=results.length+' replayed · '+closed.length+' closed simulations'+
+    (closed.length?' · Mean net R '+num(closed.reduce((sum,r)=>sum+r.r,0)/closed.length):'')+
+    (results.length>1000?' · Showing first 1,000 rows.':'');
+  const labels=['Session','Symbol','Status','Trigger ₹','Confirmed IST','Entry ₹','Stop ₹','Target ₹','Shares','Exit IST','Exit ₹','Net ₹','R'];
+  el('day-rows').replaceChildren(...results.slice(0,1000).map(r=>{
+    const tr=document.createElement('tr');
+    const values=[r.date,r.symbol,r.status,num(r.trigger),labelMinute(r.confirmation),num(r.fill),num(r.stop),num(r.target),r.shares??'—',labelMinute(r.exitMinute),num(r.exit),num(r.pnl),num(r.r)];
+    values.forEach((value,i)=>{const cell=tr.insertCell();cell.dataset.label=labels[i];cell.textContent=value;});
+    return tr;
+  }));
+});
+
 render();
 </script>
 </html>
