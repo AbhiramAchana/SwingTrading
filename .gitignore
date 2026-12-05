@@ -1,0 +1,10 @@
+.env
+.env.*
+*.pem
+*.key
+__pycache__/
+*.py[cod]
+cache/
+Latest scan.html
+vercel-site/
+.vercel/

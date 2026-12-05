@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Swing Desk · Nifty 500</title>
+<style>
+:root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#0d151d;color:#e6edf3}
+body{max-width:1340px;margin:0 auto;padding:clamp(18px,4vw,56px)}
+h1{font-size:clamp(2.5rem,6vw,4.7rem);letter-spacing:-.07em;margin:0;line-height:1}
+h2{margin-top:0}p{color:#b6c3cf}a{color:#8ee8cb}header{border-bottom:1px solid #344452;padding-bottom:22px}
+.eyebrow{color:#8ee8cb;font-weight:700}.metrics,.controls{display:flex;flex-wrap:wrap;gap:12px;margin:20px 0}
+.metric,.panel{background:#17232e;border:1px solid #344452;border-radius:12px;padding:16px}
+.metric{min-width:135px}.metric strong{display:block;font-size:1.35rem}
+button,select,input{font:inherit;background:#21333f;color:#fff;border:1px solid #526879;border-radius:7px;padding:8px 12px}
+button{cursor:pointer}button:hover{background:#355264}button:disabled{opacity:.55}
+.scroller{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap}
+td,th{text-align:left;padding:12px 10px;border-bottom:1px solid #344452;font-variant-numeric:tabular-nums}
+th{color:#b6c3cf;font-size:.9rem}td:first-child{font-weight:700}
+.panel{margin-top:25px}.warn{color:#f3c58a}textarea{width:100%;min-height:175px;box-sizing:border-box;font:inherit;background:#0e1821;color:#fff;padding:12px}
+@media(max-width:720px){
+  .scroller{overflow:visible}table,tbody{display:block}thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  tr{display:grid;grid-template-columns:1fr 1fr;margin:0 0 12px;border:1px solid #344452;border-radius:10px;background:#17232e}
+  td{white-space:normal;padding:7px 12px;border:0}
+  td::before{content:attr(data-label);display:block;color:#b6c3cf;font-size:.8rem;font-weight:400}
+  td:first-child{grid-column:1/-1;font-size:1.2rem;border-bottom:1px solid #344452}
+}
+</style>
+<header><p class="eyebrow">NIFTY 500 · END OF DAY</p><h1>Swing Desk</h1><p>Find bullish NSE cash-equity setups for a 3–10 session research horizon.</p></header>
+<main>
+<p id="source" role="status"></p>
+<p>End-of-day snapshot. Targets are conditional scenarios. All amounts exclude tax and reflect no live orders.</p>
+<div id="metrics" class="metrics"></div>
+<div class="controls">
+<label>Setup <select id="setup"><option>All</option><option>Breakout</option><option>Pullback</option><option>Tight consolidation</option></select></label>
+<label>Status <select id="status"><option>All</option><option>Watch</option><option>Triggered</option><option>Extended</option></select></label>
+<label>Plan <select id="quality"><option>All</option><option>Plan ready</option><option>Wait for room</option><option>Extended</option></select></label>
+<label>Symbol <input id="search" type="search" placeholder="Filter shortlist"></label>
+</div>
+<div class="scroller"><table>
+<thead><tr><th>Symbol</th><th>Setup</th><th>Status</th><th>Plan</th><th>Close ₹</th><th>Trigger ₹</th><th>Stop ₹</th><th>Target 1 ₹</th><th>Target 2 ₹</th><th>T1 upside</th><th>T1 R:R</th><th>Chart</th><th>Trade plan</th></tr></thead>
+<tbody id="rows"></tbody></table></div>
+<p id="empty"></p>
+<section class="panel" id="plan"><h2>Trade plan</h2><p id="levels">Select a row’s Plan button to see entry, exits and position sizing.</p>
+<div class="controls"><label>Account ₹ <input id="capital" type="number" min="0" value="100000"></label>
+<label>Risk per trade % <input id="risk-pct" type="number" min="0" max="100" step="0.1" value="0.5"></label>
+<label>Round-trip costs % <input id="cost" type="number" min="0" max="100" step="0.01" value="0.25"></label></div>
+<p id="pnl" role="status"></p>
+<h2>Deeper research</h2><p>Copy the trade plan into Vibe-Trading. The link opens the local app on the device running it.</p>
+<textarea id="prompt" readonly aria-label="Vibe-Trading research prompt"></textarea>
+<div class="controls"><button id="copy" disabled>Copy prompt</button><a href="http://localhost:8899/agent" target="_blank" rel="noopener">Open Vibe-Trading</a><a href="https://www.screener.in/" target="_blank" rel="noopener">Open Screener.in</a></div>
+<p id="copy-status" role="status"></p></section>
+<section class="panel"><h2>Screen rules</h2><p>Close above the 20-day average, 20-day average above the 50-day average, positive 20-session relative return against the Nifty 50, and minimum average turnover. Breakouts require volume at least 1.25 times the prior 20-session average. Pullbacks close within 3% above the 20-day average. Tight consolidations have a five-session range at most 4.5% of the close.</p><p>Target 1 is 1.5 times stop distance, capped at the nearest confirmed swing high above entry. Target 2 is a 2.5R extension for scenarios where resistance clears. Plans with less than 1.25R room at Target 1 are flagged. Ranking prioritizes non-extended setups and room to Target 1, followed by relative strength and volume.</p></section>
+</main>
+<script>
+const data = /*SCAN_DATA*/ null;
+const el = id => document.getElementById(id);
+const num = value => value == null ? '—' : value.toFixed(2);
+let selected;
+const money = value => '₹' + value.toLocaleString('en-IN',{maximumFractionDigits:2});
+function size() {
+  if (!selected) return;
+  const r = selected;
+  const capital = Math.max(0, Number(el('capital').value));
+  const riskBudget = capital * Math.min(100, Math.max(0, Number(el('risk-pct').value))) / 100;
+  const costs = r.entry * Math.min(100, Math.max(0, Number(el('cost').value))) / 100;
+  const lossPerShare = r.risk + costs;
+  const shares = Math.floor(Math.min(riskBudget / lossPerShare, capital / (r.entry + costs)));
+  el('pnl').textContent = shares + ' shares · Net T1 ' + money(shares * (r.target - r.entry - costs)) + ' · Net T2 ' + money(shares * (r.target2 - r.entry - costs)) + ' · Modeled stop loss ' + money(shares * lossPerShare) + '. Gaps and slippage can increase loss.';
+}
+function showPlan(r) {
+  selected = r;
+  el('levels').textContent = r.ticker + ' · ' + r.quality + '. Watch for a move above ₹' + num(r.trigger) + '; scenario entry ₹' + num(r.entry) + '. Exit on invalidation at ₹' + num(r.stop) + '. Consider a partial exit at T1 ₹' + num(r.target) + '; T2 ₹' + num(r.target2) + ' assumes resistance clears. Reassess at session 3 and end the model trade by session 10. ATR(14) ₹' + num(r.atr) + '. Nearest overhead swing high: ' + (r.resistance == null ? 'none found' : '₹' + num(r.resistance)) + '.';
+  el('prompt').value = 'Review the ' + r.ticker + '.NS ' + r.setup + ' swing setup as of ' + data.session + '. Verify daily data, trigger ₹' + num(r.trigger) + ', scenario entry ₹' + num(r.entry) + ', stop ₹' + num(r.stop) + ', modeled targets ₹' + num(r.target) + ' and ₹' + num(r.target2) + '. Identify resistance, earnings if verified, and reasons to avoid the trade. Keep tool output compact. Research only; do not place orders.';
+  el('copy').disabled=false;
+  size();
+  el('plan').scrollIntoView({block:'start'});
+}
+function render() {
+  if (!data) { el('source').textContent = 'Run scan.py to load the latest completed session.'; return; }
+  const c = data.coverage;
+  const partial = c.screened !== data.universe;
+  el('source').textContent = [partial ? 'Partial coverage' : 'Full coverage', 'Session ' + data.session, 'Universe: ' + data.constituents, 'Prices: ' + data.price_source, 'Minimum turnover ₹' + data.min_turnover + ' crore'].join(' · ');
+  if (data.session !== data.expected_date) {
+    el('source').classList.add('warn');
+    el('source').append(' · Benchmark predates ' + data.expected_date + '. Verify exchange calendar and data freshness.');
+  }
+  const metrics = [['Screened', c.screened + ' / ' + data.universe], ['Candidates', data.candidates.length], ['Stale or missing', c.stale + c.unavailable + c['no NSE bar']], ['Short history', c['short history']], ['Price-basis review', c['price-basis review']], ['Unattempted', data.universe - data.attempted]];
+  el('metrics').replaceChildren(...metrics.map(([label,value]) => {
+    const box=document.createElement('div'); box.className='metric';
+    const strong=document.createElement('strong'); strong.textContent=value;
+    box.append(strong, label); return box;
+  }));
+  const matching = data.candidates.filter(r => ['setup','status','quality'].every(k => el(k).value === 'All' || el(k).value === r[k]) && r.ticker.toLowerCase().includes(el('search').value.toLowerCase().trim()));
+  el('empty').textContent = matching.length ? '' : 'No candidates match the current filters and available data.';
+  el('rows').replaceChildren(...matching.map(r => {
+    const tr=document.createElement('tr');
+    const values = [r.ticker,r.setup,r.status,r.quality,num(r.close),num(r.trigger),num(r.stop),num(r.target),num(r.target2),num(100*(r.target/r.entry-1))+'%',num(r.rr)];
+    const labels = ['','Setup','Status','Plan','Close ₹','Trigger ₹','Stop ₹','Target 1 ₹','Target 2 ₹','T1 upside','T1 R:R'];
+    values.forEach((value,index) => { const cell=tr.insertCell(); cell.textContent=value; cell.dataset.label=labels[index]; });
+    const chart = document.createElement('a');
+    chart.href='https://www.tradingview.com/chart/?symbol='+encodeURIComponent('NSE:'+r.ticker);
+    chart.target='_blank'; chart.rel='noopener'; chart.textContent='TradingView'; tr.insertCell().append(chart);
+    const research=document.createElement('button'); research.textContent='Plan';
+    research.addEventListener('click', () => showPlan(r));
+    tr.insertCell().append(research); return tr;
+  }));
+}
+['setup','status','quality','search'].forEach(id => el(id).addEventListener('input',render));
+['capital','risk-pct','cost'].forEach(id => el(id).addEventListener('input',size));
+el('copy').addEventListener('click',async () => {
+  try { await navigator.clipboard.writeText(el('prompt').value); el('copy-status').textContent='Copied.'; }
+  catch { el('prompt').select(); el('copy-status').textContent='Prompt selected. Press Ctrl+C to copy.'; }
+});
+render();
+</script>
+</html>
