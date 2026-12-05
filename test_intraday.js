@@ -1,0 +1,65 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {parseIntraday,replaySession}=require('./intraday.js');
+const header='symbol,timestamp,open,high,low,close,volume';
+const line=(minute,prices)=>'TEST,2026-12-04T'+minute+':00+05:30,'+prices;
+const range=[line('09:15','100,101,99,100,100'),line('09:20','100,102,100,101,100'),line('09:25','101,102,100,101,100')];
+const confirmed=line('09:30','101,103,101,103,150');
+const rules={capital:10000,positionCap:5000,risk:100,reward:2,volumeMultiple:1.2,rate:0,flat:0};
+const read=(rows,now=Infinity)=>parseIntraday([header,...rows].join('\n'),now)[0];
+
+test('a completed breakout enters at the next open and sizes against the midpoint stop',()=>{
+ const result=replaySession(read([...range,confirmed,line('09:35','102.25,106,102,104,110')]),rules);
+ assert.equal(result.confirmation,575);
+ assert.equal(result.fill,102.25);
+ assert.equal(result.stop,100.5);
+ assert.equal(result.status,'Target');
+ assert.equal(result.r,2);
+});
+
+test('gap chase and missing bars block the scenario',()=>{
+ assert.match(replaySession(read([...range,confirmed,line('09:35','104,105,103,104,110')]),rules).status,/outside entry/);
+ assert.equal(replaySession(read([...range,confirmed,line('09:40','102.25,106,102,104,110')]),rules).incomplete,true);
+});
+
+test('the stop takes precedence over the target on an ambiguous bar',()=>{
+ const result=replaySession(read([...range,confirmed,line('09:35','102.25,107,99,103,110')]),rules);
+ assert.equal(result.status,'Stop');
+ assert.equal(result.r,-1);
+});
+
+test('future and unfinished bars cannot trigger an entry',()=>{
+ const result=replaySession(read([...range,confirmed],Date.parse('2026-12-04T09:34:59+05:30')),rules);
+ assert.equal(result.status,'Waiting for a confirmed breakout');
+});
+
+test('non-IST and duplicate timestamps are rejected',()=>{
+ assert.throws(()=>read([...range,range[0]]),/Duplicate/);
+ assert.throws(()=>read([...range,'TEST,2026-12-04T09:30:00Z,101,103,101,103,150']),/Invalid bar/);
+});
+
+test('market API rejects unsafe ticker inputs without an upstream call',async()=>{
+ const {loadIntraday}=await import('./api/intraday.mjs');
+ const result=await loadIntraday(new Request('http://localhost/api/intraday?symbol=../../other'),()=>{
+  throw new Error('Unexpected upstream request');
+ });
+ assert.equal(result.status,400);
+});
+
+test('market API retries the alternate feed and returns completed IST CSV bars',async()=>{
+ const {loadIntraday}=await import('./api/intraday.mjs');
+ const epochs=['09:10','09:15'].map(t=>Date.parse('2026-12-04T'+t+':00+05:30')/1000);
+ const chart={chart:{result:[{meta:{symbol:'TEST.NS',exchangeTimezoneName:'Asia/Kolkata',dataGranularity:'5m'},
+  timestamp:epochs,indicators:{quote:[{open:[100,100],high:[101,101],low:[99,99],close:[100,100],volume:[100,100]}]}}]}};
+ const hosts=[];
+ const result=await loadIntraday(new Request('http://localhost/api/intraday?symbol=test.ns'),async url=>{
+  hosts.push(new URL(url).hostname);
+  return hosts.length===1?new Response('',{status:429}):Response.json(chart);
+ });
+ assert.deepEqual(hosts,['query1.finance.yahoo.com','query2.finance.yahoo.com']);
+ assert.equal(result.status,200);
+ assert.equal(result.headers.get('x-market-data-source'),'Yahoo Finance');
+ const rows=parseIntraday(await result.text(),Infinity);
+ assert.equal(rows[0].bars.size,1);
+ assert.ok(rows[0].bars.has(555));
+});

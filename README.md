@@ -65,3 +65,99 @@ experiments. Use `python refresh_dev.py` for the local dev dashboard.
 - For a local daily refresh, run `Schedule dev refresh.ps1 -Register` in
   PowerShell. It registers a Windows task at 17:30 IST, keeps the old report
   if the current session is not available, and never pushes or deploys.
+
+## NSE intraday lab
+
+The opening-range lab adapts the scanner, entry, exit, sizing, risk and replay
+ideas from [day-trader-skill](https://github.com/Jakeschincariol/day-trader-skill)
+by Jake Schincariol (MIT, reviewed at revision 3d0f4ef). Swing Desk implements
+these calculations locally. The upstream Codex skills are optional and use
+their own US-market assumptions.
+
+On the Vercel deployment, expand **NSE intraday lab**, type a company
+name or NSE ticker, choose a result from the official Nifty 500 list, and
+select **Load five-minute bars**. A **Trade plan** also opens the lab
+with that stock selected. The same-origin service retrieves recent Yahoo
+Finance five-minute cash-equity bars. The dashboard shows the source and
+last completed bar, and can refresh the selected symbol every minute while
+the lab is open. The feed is for research and may be delayed or unavailable.
+
+Locally, run `node serve_dev.mjs` (Node 20+) and open
+`http://127.0.0.1:8904/`. Run `python refresh_dev.py` to regenerate the local
+dashboard snapshot. When opening the HTML directly from disk, use an
+export from your data provider as a fallback with this header:
+
+```csv
+symbol,timestamp,open,high,low,close,volume
+EXAMPLE,2026-12-04T09:15:00+05:30,100,101,99,100.50,1250
+```
+
+Timestamps must be bar-opening times in IST. Use official NSE session dates
+and regular 09:15–15:30 sessions. Include the three opening bars and continuous
+bars through the exit or 15:20. The parser validates OHLC, rejects duplicate
+intervals, and skips unfinished bars. The feed provides completed chart bars,
+with no exchange membership check or background alerts. Opening-range confirmations
+use an optional volume multiple of the opening range average. A completed
+confirmation can fill on the next bar open if it remains within the chase
+limit. Simulated costs and risk are in INR. Each stock-session is independent,
+with no assumption about portfolio-level fills or simultaneous capital.
+
+The existing end-of-day scan remains the watchlist and longer-horizon replay.
+The lab adds a shorter-horizon replay, and links to official NSE announcements
+and board meetings for manual catalyst checks. Broker execution, US political
+disclosures and SEC or Alpaca integrations are outside the Swing Desk lab.
+The dashboard does not transmit imported CSVs or place orders.
+
+## Automatic post-close build
+
+The `Refresh NSE swing dashboard` workflow runs daily at 17:17 and 18:17 IST
+once it is on GitHub's default `main` branch. GitHub may start scheduled
+runs later. It checks for the current final NSE cash and index files, keeps
+the existing dashboard when the exchange has no final file, and commits
+only an updated `public/index.html`. The workflow can also be started from
+the Actions tab on `main`.
+
+If automatic Vercel Git deployments do not publish bot-authored snapshot
+commits, create a deploy hook for `main` in the linked Vercel project and set
+it as a GitHub Actions secret named `VERCEL_DEPLOY_HOOK`. The workflow will
+call it after a successful current-session refresh. The hook stays in
+GitHub secrets. Deploy the repository root to include the intraday API.
+The older snapshot-only Vercel launcher remains suitable for static reports.
+
+## Focus watchlist and research
+
+Open Intraday Lab to see up to eight plans from the last swing scan. The
+watchlist excludes known earnings flags and gates new scenarios in a Risk-off
+or unknown regime. It inherits the published ruleset and does not treat
+missing event coverage as verified. The stricter leadership rules remain
+available via the existing scan flags.
+
+The lab uses next-session completed bars, the larger of the daily trigger
+and opening-range high, a daily ATR chase limit, a buffered structure stop,
+same-slot RVOL, candle closing strength, and stock and Nifty BeES VWAP.
+Nifty BeES is a traded ETF proxy; the Nifty 50 index itself has no traded
+stock volume. A qualified delivery carry shows its next-step plan. Later
+daily bars are required to measure the partial exit and EMA trail outcome.
+The single-symbol replay is retained as the original ORB baseline.
+
+Fees are modeled using the published Zerodha NSE equity schedule with an
+editable delivery DP fee and 0.05% per-side focus slippage. They are estimates,
+and the paper journal uses observed fill prices entered locally. It stores data
+only in your browser. It does not connect to a brokerage account.
+
+For archive testing, run:
+
+```text
+node focus_research.mjs FIVE_MIN_CSV_DIR DATED_PLANS.json DAILY_BARS.json REPORT.json
+```
+
+The CSV directory takes the same schema as the lab, including NIFTYBEES.
+Use disjoint files to avoid duplicate symbol/sessions and include at least
+20 sessions of RVOL warmup. The plans JSON is an array of point-in-time
+candidate records, each with `session,ticker,industry,regime,quality,trigger,
+stop,atr,max_chase,resistance`. Daily bars are a JSON object keyed by symbol,
+with exchange-session bars sorted by date and fields `date,open,high,low,close`.
+The output compares both exit modes, cash and portfolio risk constraints,
+closed-trade expectancy, and realized drawdown. Open positions are held at
+cost in that curve. Historical archive validation and a mark-to-market curve
+require complete point-in-time market and membership data.

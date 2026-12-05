@@ -28,17 +28,24 @@ def fetch(url):
         return response.read()
 
 
-def constituents(csv_path):
+def constituent_catalog(csv_path):
     content = csv_path.read_bytes() if csv_path else fetch(CONSTITUENTS)
     rows = csv.DictReader(io.StringIO(content.decode("utf-8-sig")))
-    roster = {}
+    catalog = {}
     for row in rows:
         symbol = (row.get("Symbol") or "").strip()
         if symbol and all(c.isalnum() or c in "-&_" for c in symbol):
-            roster[symbol] = (row.get("Industry") or "").strip()
-    if len(roster) != 500:
-        raise ValueError(f"Expected 500 unique Nifty 500 symbols, found {len(roster)}.")
-    return roster
+            catalog[symbol] = {
+                "name": (row.get("Company Name") or symbol).strip() or symbol,
+                "industry": (row.get("Industry") or "").strip(),
+            }
+    if len(catalog) != 500:
+        raise ValueError(f"Expected 500 unique Nifty 500 symbols, found {len(catalog)}.")
+    return catalog
+
+
+def constituents(csv_path):
+    return {symbol: company["industry"] for symbol, company in constituent_catalog(csv_path).items()}
 
 
 def bars(symbol, cutoff):
@@ -102,7 +109,6 @@ def assess(symbol, industry, rows, benchmark, min_turnover):
         return "screened", None
     if trigger <= invalidation:
         return "screened", None
-    status = "Extended" if close > trigger * 1.03 else ("Triggered" if close > trigger else "Watch")
     entry = max(close, trigger)
     overhead = [rows[i][1] for i in range(max(2, len(rows) - 60), len(rows) - 2)
                 if rows[i][1] > entry and
@@ -110,6 +116,7 @@ def assess(symbol, industry, rows, benchmark, min_turnover):
     resistance = min(overhead) if overhead else None
     atr = statistics.mean(max(row[1] - row[2], abs(row[1] - prev[3]), abs(row[2] - prev[3]))
                           for prev, row in zip(rows[-15:-1], rows[-14:]))
+    status = "Extended" if close > trigger + .35 * atr else ("Triggered" if close > trigger else "Watch")
     risk = entry - invalidation
     target1 = min(entry + 1.5 * risk, resistance) if resistance else entry + 1.5 * risk
     target2 = entry + 2.5 * risk
@@ -133,20 +140,23 @@ def scan(args):
     if args.roster_dir:
         for file in sorted(args.roster_dir.glob("????-??-??.csv")):
             effective = dt.date.fromisoformat(file.stem).isoformat()
-            roster_archive.append((effective, constituents(file)))
+            roster_archive.append((effective, constituent_catalog(file)))
         if not roster_archive:
             raise ValueError("No dated constituent files in --roster-dir")
     else:
-        roster = constituents(args.constituents)
+        catalog = constituent_catalog(args.constituents)
 
-    def roster_on(date):
+    def catalog_on(date):
         if not roster_archive:
-            return roster
+            return catalog
         match = next((members for effective, members in reversed(roster_archive)
                       if effective <= date), None)
         if match is None:
             raise ValueError(f"No point-in-time roster available on {date}")
         return match
+
+    def roster_on(date):
+        return {symbol: stock["industry"] for symbol, stock in catalog_on(date).items()}
     today = dt.datetime.now(IST)
     cutoff = args.backtest_end or today.date()
     if not args.backtest_end and today.time() < dt.time(16, 0):
@@ -240,6 +250,7 @@ def scan(args):
         if data:
             candidates.append(data)
     experiments = None
+    replay_error = None
     if args.backtest_sessions:
         start = len(sessions) - args.backtest_sessions
         signals = {}
@@ -248,24 +259,35 @@ def scan(args):
             signals[sessions[i][0]] = sorted((r for _,_,r in eligible
                 if r and r["quality"] == "Plan ready" and r["risk_scale"] > 0),
                 key=lambda r:(r["score"],r["ticker"]),reverse=True)
-        experiments = {mode:backtest.simulate(sessions[start-1:],signals,mode,
-            args.backtest_capital,args.round_trip_cost/100,args.dp_fee,adjustments) for mode in ("fixed","hybrid")}
+        try:
+            experiments = {mode:backtest.simulate(sessions[start-1:],signals,mode,
+                args.backtest_capital,args.round_trip_cost/100,args.dp_fee,adjustments) for mode in ("fixed","hybrid")}
+        except ValueError as error:
+            if not args.allow_replay_failure:
+                raise
+            replay_error = str(error)
+            print(f"Historical replay unavailable: {error}", flush=True)
     candidates.sort(key=lambda row: row["score"], reverse=True)
     return {
         "session": session, "expected_date": cutoff.isoformat(),
         "universe": len(current_roster), "attempted": len(watchlist), "coverage": coverage,
         "min_turnover": args.min_turnover, "candidates": candidates,
         "exclusions": exclusions, "context": context, "rules": args.rules,
-        "flags_loaded": bool(args.risk_flags), "backtest": experiments,
+        "flags_loaded": bool(args.risk_flags), "backtest": experiments, "replay_error": replay_error,
         "regime_gate": args.regime_gate, "adjustments_loaded": bool(args.corporate_actions),
         "constituents": "Dated constituent archive" if args.roster_dir else "User-supplied CSV" if args.constituents else "Nifty Indices",
         "point_in_time_roster": bool(args.roster_dir),
+        "ticker_catalog": [[symbol, stock["name"]] for symbol, stock in catalog_on(session).items()],
         "price_source": "NSE official cash bhavcopy and index closes" if sessions else "Yahoo Finance daily OHLCV",
     }
 
 
 def report(result, name="Latest scan.html"):
     template = (ROOT / "dashboard.html").read_text(encoding="utf-8")
+    script = (ROOT / "intraday.js").read_text(encoding="utf-8-sig")
+    template = template.replace("/*INTRADAY_MODULE*/", script)
+    template = template.replace("/*SYMBOLS_MODULE*/", (ROOT / "symbols.js").read_text(encoding="utf-8-sig"))
+    template = template.replace("/*FOCUS_MODULE*/", (ROOT / "focus.js").read_text(encoding="utf-8-sig"))
     data = json.dumps(result, ensure_ascii=False).replace("<", "\\u003c")
     path = ROOT / name
     path.write_text(template.replace("/*SCAN_DATA*/ null", data), encoding="utf-8")
@@ -293,6 +315,7 @@ def main():
     parser.add_argument("--require-session", help="Keep prior report if latest session differs (YYYY-MM-DD)")
     parser.add_argument("--history-dir", type=pathlib.Path, help="Read a complete normalized NSE archive without downloading")
     parser.add_argument("--backtest-end", type=dt.date.fromisoformat, help="Replay cutoff, YYYY-MM-DD")
+    parser.add_argument("--allow-replay-failure", action="store_true", help="Publish the screen if the optional replay has a data error")
     parser.add_argument("--backtest-sessions", type=int, default=0)
     parser.add_argument("--backtest-capital", type=float, default=100000)
     parser.add_argument("--round-trip-cost", type=float, default=.35, help="Percent including slippage")
