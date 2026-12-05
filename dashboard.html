@@ -4,46 +4,91 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Swing Desk · Nifty 500</title>
 <style>
-:root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#0d151d;color:#e6edf3}
-body{max-width:1680px;margin:0 auto;padding:clamp(18px,4vw,56px)}
-h1{font-size:clamp(2.5rem,6vw,4.7rem);letter-spacing:-.07em;margin:0;line-height:1}
-h2{margin-top:0}p{color:#b6c3cf}a{color:#8ee8cb}header{border-bottom:1px solid #344452;padding-bottom:22px}
-.eyebrow{color:#8ee8cb;font-weight:700}.metrics,.controls{display:flex;flex-wrap:wrap;gap:12px;margin:20px 0}
-.metric,.panel{background:#17232e;border:1px solid #344452;border-radius:12px;padding:16px}
-.metric{min-width:135px}.metric strong{display:block;font-size:1.35rem}
-button,select,input{font:inherit;background:#21333f;color:#fff;border:1px solid #526879;border-radius:7px;padding:8px 12px}
-button{cursor:pointer}button:hover{background:#355264}button:disabled{opacity:.55}
+:root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#0e151d;color:#ecf2f8;--panel:#17232e;--border:#344452;--muted:#b6c3cf;--mint:#8ee8cb}
+*{box-sizing:border-box}
+body{margin:0}
+[hidden]{display:none!important}
+.layout{display:grid;grid-template-columns:200px minmax(0,1fr);min-height:100vh}
+aside{padding:28px 15px;background:#121e29;border-right:1px solid var(--border);position:sticky;top:0;height:100vh}
+.brand{display:block;color:var(--mint);font-size:1.2rem;font-weight:750;margin:0 6px 24px}
+nav{display:grid;gap:5px}
+nav a{display:block;padding:8px 10px;border-radius:7px;text-decoration:none;color:var(--muted);white-space:nowrap}
+nav a[aria-current="page"]{background:#235447;color:#e6fff4;font-weight:650}
+main{width:100%;max-width:1450px;margin:0 auto;padding:clamp(16px,3vw,38px);min-width:0}
+h1{font-size:clamp(2rem,4vw,3rem);letter-spacing:-.05em;line-height:1.08;margin:0}
+h2{margin:0 0 10px;font-size:1.3rem}
+header p,p{color:var(--muted)}
+header p{margin:8px 0}
+a{color:var(--mint)}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}
+.metric,.panel{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px}
+.metric{min-width:0;color:var(--muted);font-size:.88rem}.metric strong{display:block;font-size:1.25rem;color:#ecf2f8}
+.panel{margin-top:14px}.panel p:last-child{margin-bottom:0}
+.controls{display:flex;align-items:end;flex-wrap:wrap;gap:12px;margin:16px 0}
+.controls label:not(.check){display:grid;gap:4px;font-size:.875rem;color:var(--muted)}
+.controls input,.controls select{max-width:100%}
+.controls input[type=number]{width:10rem}
+button,select,input{font:inherit;background:#21333f;color:#fff;border:1px solid #526879;border-radius:7px;padding:7px 10px;min-height:40px}
+button{cursor:pointer}button:hover{background:#355264}button:disabled{opacity:.55;cursor:default}
+.primary{background:#23604e;border-color:#367a67}
+:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
 .scroller{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap}
-td,th{text-align:left;padding:12px 10px;border-bottom:1px solid #344452;font-variant-numeric:tabular-nums}
-th{color:#b6c3cf;font-size:.9rem}td:first-child{font-weight:700}
-.panel{margin-top:25px}.warn{color:#f3c58a}
+td,th{text-align:left;padding:9px 8px;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums}
+th{color:var(--muted);font-size:.82rem}td{font-size:.91rem}td:first-child{font-weight:700}
+.stock-name{display:block;color:var(--muted);font-size:.8rem;font-weight:400;max-width:16rem;white-space:normal}
+.chart{display:inline-block;margin-left:8px;font-size:.8rem;font-weight:400}
+.badge{display:inline-block;border-radius:5px;padding:2px 6px;background:#2b3b48}
+.badge.ready{background:#235447;color:#ddfff0}.badge.limited,.warn{color:#f3c58a}
+.pager{display:flex;align-items:center;gap:10px;margin-top:12px}
+.pager span{color:var(--muted)}
+.symbol-box{position:relative;flex:1 1 18rem;max-width:32rem}
+.symbol-box input{width:100%}
+.suggestions{position:absolute;z-index:5;left:0;right:0;top:100%;margin:4px 0 0;padding:4px;list-style:none;border:1px solid var(--border);border-radius:8px;background:#1a2935;box-shadow:0 8px 24px #0008}
+.suggestions li{padding:8px 10px;cursor:pointer;overflow-wrap:anywhere}
+.suggestions li[aria-selected="true"],.suggestions li:hover{background:#285346}
+.suggestions small{display:block;color:var(--muted)}
+.check{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:.9rem}
+.check input{min-height:0}
+footer{margin-top:24px;padding-top:10px;border-top:1px solid var(--border);color:var(--muted);font-size:.82rem}
+@media(max-width:850px){
+  .layout{display:block}aside{height:auto;z-index:4;padding:10px 14px;border-right:0;border-bottom:1px solid var(--border)}
+  .brand{margin:0 0 6px;font-size:1rem}nav{display:flex;overflow:auto}nav a{padding:6px 8px;font-size:.88rem}
+}
 @media(max-width:720px){
-  .scroller{overflow:visible}table,tbody{display:block}thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-  tr{display:grid;grid-template-columns:1fr 1fr;margin:0 0 12px;border:1px solid #344452;border-radius:10px;background:#17232e}
-  td{white-space:normal;padding:7px 12px;border:0}
-  td::before{content:attr(data-label);display:block;color:#b6c3cf;font-size:.8rem;font-weight:400}
-  td:first-child{grid-column:1/-1;font-size:1.2rem;border-bottom:1px solid #344452}
+  .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .card-table{overflow:visible}.card-table table,.card-table tbody{display:block}
+  .card-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .card-table tr{display:grid;grid-template-columns:1fr 1fr;margin-bottom:10px;border:1px solid var(--border);border-radius:9px;background:var(--panel)}
+  .card-table td{white-space:normal;padding:6px 10px;border:0}
+  .card-table td::before{content:attr(data-label);display:block;color:var(--muted);font-size:.78rem;font-weight:400}
+  .card-table td:first-child{grid-column:1/-1;font-size:1rem;border-bottom:1px solid var(--border)}
 }
 </style>
-<header><p class="eyebrow">NIFTY 500 · END OF DAY</p><h1>Swing Desk</h1><p>Find bullish NSE cash-equity setups for a 3–10 session research horizon.</p></header>
+<div class="layout">
+<aside><span class="brand">Swing Desk</span>
+<nav aria-label="Dashboard"><a href="#scan" aria-current="page">Swing scan</a><a href="#plan">Trade plan</a><a href="#intraday">Intraday lab</a><a href="#replay">Historical replay</a><a href="#rules">Screen rules</a></nav>
+</aside>
 <main>
-<p id="source" role="status"></p>
-<p>End-of-day snapshot. Targets are conditional scenarios. All amounts exclude tax and reflect no live orders.</p>
+<section id="scan" data-view>
+<header><h1>Swing scan</h1><p id="source" role="status"></p></header>
 <div id="metrics" class="metrics"></div>
 <section class="panel" id="market"><h2>Market context</h2><p id="market-summary"></p><p id="market-detail"></p></section>
 <details class="panel"><summary>Excluded symbols and data coverage</summary><div id="exclusions"></div></details>
-<div class="controls">
+<div class="panel"><h2>Ranked setups</h2><div class="controls">
 <label>Setup <select id="setup"><option>All</option><option>Breakout</option><option>Pullback</option><option>Tight consolidation</option></select></label>
 <label>Status <select id="status"><option>All</option><option>Watch</option><option>Triggered</option><option>Extended</option></select></label>
 <label>Plan <select id="quality"><option>All</option><option>Plan ready</option><option>Wait for room</option><option>Extended</option></select></label>
 <label>Sort <select id="sort"><option value="rank">Desk rank</option><option value="rr">T1 reward/risk</option><option value="upside">T1 upside</option><option value="rs">Relative strength</option><option value="setup">Setup</option></select></label>
-<label>Symbol <input id="search" type="search" placeholder="Filter shortlist"></label>
+<label>Stock <input id="search" type="search" placeholder="Search name or symbol"></label>
+<button id="reset-filters" type="button">Reset filters</button>
 </div>
-<div class="scroller"><table>
-<thead><tr><th>Symbol</th><th>Setup</th><th>Status</th><th>Plan</th><th>Close ₹</th><th>Trigger ₹</th><th>Stop ₹</th><th>Target 1 ₹</th><th>Target 2 ₹</th><th>T1 upside</th><th>T1 R:R</th><th>Chart</th><th>Event flags</th><th>Trade plan</th></tr></thead>
+<div class="scroller card-table" id="swing-table"><table>
+<thead><tr><th>Stock</th><th>Setup</th><th>Status</th><th>Plan</th><th>Close ₹</th><th>Trigger ₹</th><th>Stop ₹</th><th>T1 ₹</th><th>T1 R:R</th><th>Action</th></tr></thead>
 <tbody id="rows"></tbody></table></div>
-<p id="empty"></p>
-<section class="panel" id="plan"><h2>Trade plan</h2><p id="levels">Select a row’s Plan button to see entry, exits and position sizing.</p>
+<p id="empty" role="status"></p>
+<div class="pager" id="pager"><button id="previous" type="button">Previous</button><span id="page-count"></span><button id="next" type="button">Next</button></div>
+</div></section>
+<section id="plan" data-view hidden><header><h1>Trade plan</h1></header><div class="panel"><p id="levels">Select a row’s Plan button to see entry, exits and position sizing.</p>
 <div class="controls"><label>Account ₹ <input id="capital" type="number" min="0" value="100000"></label>
 <label>Risk per trade % <input id="risk-pct" type="number" min="0" max="100" step="0.1" value="0.5"></label>
 <label>Round-trip costs % <input id="cost" type="number" min="0" max="100" step="0.01" value="0.25"></label></div>
@@ -55,15 +100,18 @@ th{color:#b6c3cf;font-size:.9rem}td:first-child{font-weight:700}
 <div class="controls"><button id="track" disabled>Track simulated position</button><button id="untrack" disabled>Remove tracked position</button></div>
 <p id="heat"></p>
 <div class="controls"><a id="company" href="https://www.screener.in/" target="_blank" rel="noopener">Open Screener.in</a></div>
-</section>
-<details class="panel" id="intraday">
-<summary>NSE intraday lab</summary>
+</div></section>
+<section id="intraday" data-view hidden>
+<header><h1>NSE intraday lab</h1></header><div class="panel">
 <p>Replay long opening-range breakouts on five-minute NSE cash-equity bars. Regular sessions only. Use the official exchange calendar to verify session dates.</p>
 <form class="controls" id="day-symbol-form">
-<label>NSE ticker <input id="day-symbol" type="search" placeholder="e.g. RELIANCE" maxlength="28" required></label>
-<button id="day-load" type="submit">Load five-minute bars</button>
-<label><input id="day-refresh" type="checkbox"> Refresh every minute while open</label>
+<div class="symbol-box"><label for="day-symbol">NSE stock
+<input id="day-symbol" type="text" placeholder="Search company or ticker" maxlength="100" required autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="day-suggestions">
+</label><ul id="day-suggestions" class="suggestions" role="listbox" aria-label="Matching NSE stocks" hidden></ul></div>
+<button id="day-load" class="primary" type="submit">Load five-minute bars</button>
+<label class="check"><input id="day-refresh" type="checkbox"> Refresh every minute while open</label>
 </form>
+<p id="day-selected" role="status"></p>
 <p id="day-source" role="status"></p>
 <details><summary>Import bars from another provider</summary>
 <p>Load a CSV with <code>symbol,timestamp,open,high,low,close,volume</code>. Timestamps mark bar openings in IST, for example <code>2026-12-04T09:15:00+05:30</code>. Files stay in this browser.</p>
@@ -77,19 +125,52 @@ th{color:#b6c3cf;font-size:.9rem}td:first-child{font-weight:700}
 <button id="day-run" type="button" disabled>Run intraday replay</button>
 </div>
 <p id="day-status" role="status"></p>
-<div class="scroller"><table><thead><tr><th>Session</th><th>Symbol</th><th>Status</th><th>Trigger ₹</th><th>Confirmed IST</th><th>Entry ₹</th><th>Stop ₹</th><th>Target ₹</th><th>Shares</th><th>Exit IST</th><th>Exit ₹</th><th>Net ₹</th><th>R</th></tr></thead><tbody id="day-rows"></tbody></table></div>
+<div class="scroller card-table"><table><thead><tr><th>Session</th><th>Symbol</th><th>Status</th><th>Trigger ₹</th><th>Confirmed IST</th><th>Entry ₹</th><th>Stop ₹</th><th>Target ₹</th><th>Shares</th><th>Exit IST</th><th>Exit ₹</th><th>Net ₹</th><th>R</th></tr></thead><tbody id="day-rows"></tbody></table></div>
 <p>The 09:15–09:30 range sets the trigger and midpoint stop. Confirmation requires a completed close above the range by 14:00. The simulator uses the next bar’s open, skips gaps above the chase limit, checks the stop before the target when both trade in one bar, and exits at the 15:20 open. Each symbol-session is replayed independently.</p>
 <p><a target="_blank" rel="noopener" href="https://www.nseindia.com/companies-listing/corporate-filings-announcements">NSE corporate announcements</a> · <a target="_blank" rel="noopener" href="https://www.nseindia.com/companies-listing/corporate-filings-board-meetings">NSE board meetings</a></p>
-</details>
-<section class="panel" id="validation" hidden><h2>Historical replay</h2><div id="metrics-backtest"></div></section>
-<section class="panel"><h2>Screen rules</h2><p id="rules-summary"></p><p>Baseline rules: close above the 20-day average, 20-day average above the 50-day average, positive 20-session relative return against the Nifty 50, and minimum average turnover. Breakouts require volume at least 1.25 times the prior 20-session average. Pullbacks close within 3% above the 20-day average. Tight consolidations have a five-session range at most 4.5% of the close.</p><p>Target 1 is 1.5 times stop distance, capped at the nearest confirmed swing high above entry. Target 2 is a 2.5R extension for scenarios where resistance clears. Plans with less than 1.25R room at Target 1 are flagged. Ranking prioritizes non-extended setups and room to Target 1, followed by relative strength and volume.</p></section>
-</main>
+</div></section>
+<section id="replay" data-view hidden><header><h1>Historical replay</h1></header><div class="panel" id="validation"><div id="metrics-backtest"><p>No replay in this snapshot.</p></div></div></section>
+<section id="rules" data-view hidden><header><h1>Screen rules</h1></header><div class="panel"><p id="rules-summary"></p><p>Baseline rules: close above the 20-day average, 20-day average above the 50-day average, positive 20-session relative return against the Nifty 50, and minimum average turnover. Breakouts require volume at least 1.25 times the prior 20-session average. Pullbacks close within 3% above the 20-day average. Tight consolidations have a five-session range at most 4.5% of the close.</p><p>Target 1 is 1.5 times stop distance, capped at the nearest confirmed swing high above entry. Target 2 is a 2.5R extension for scenarios where resistance clears. Plans with less than 1.25R room at Target 1 are flagged. Ranking prioritizes non-extended setups and room to Target 1, followed by relative strength and volume.</p></div></section>
+<footer>End-of-day swing snapshot · Research and simulation only</footer>
+</main></div>
 <script>
 /*INTRADAY_MODULE*/
+/*SYMBOLS_MODULE*/
 </script>
 <script>
 const data = /*SCAN_DATA*/ null;
 const el = id => document.getElementById(id);
+const views = [...document.querySelectorAll('[data-view]')];
+const navigation = [...document.querySelectorAll('nav a')];
+function showView(id, focus = false) {
+  const active = views.find(view=>view.id===id) || views[0];
+  for (const view of views) view.hidden=view!==active;
+  for (const link of navigation) {
+    if (link.hash==='#'+active.id) link.setAttribute('aria-current','page');
+    else link.removeAttribute('aria-current');
+  }
+  if (focus) {
+    const title=active.querySelector('h1');
+    title.tabIndex=-1;
+    title.focus({preventScroll:true});
+    window.scrollTo(0,0);
+  }
+}
+function selectView(id) {
+  if (location.hash !== '#'+id) history.pushState(null,'','#'+id);
+  showView(id,true);
+}
+navigation.forEach(link=>link.addEventListener('click',event=>{
+  if (event.button!==0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  event.preventDefault();
+  selectView(link.hash.slice(1));
+}));
+window.addEventListener('hashchange',()=>showView(location.hash.slice(1),true));
+showView(location.hash.slice(1));
+const catalog = data?.ticker_catalog || [];
+const companyNames = new Map(catalog);
+const pageSize = 12;
+let page = 0;
 const num = value => value == null ? '—' : value.toFixed(2);
 let selected;
 let eligible = false;
@@ -149,12 +230,13 @@ function showPlan(r) {
   el("day-plan").disabled = false;
   el("company").href = "https://www.screener.in/company/" + encodeURIComponent(r.ticker) + "/";
   const instruction={Watch:'Watch for a move through',Triggered:'Signal already triggered at',Extended:'Extended beyond'};
-  el('levels').textContent = r.ticker+' · '+r.quality+'. '+instruction[r.status]+' ₹'+num(r.trigger)+'. Maximum modeled chase ₹'+num(r.max_chase)+'. Stop ₹'+num(r.stop)+'. ATR(14) ₹'+num(r.atr)+'. Overhead resistance '+(r.resistance==null?'unavailable':'₹'+num(r.resistance))+'.';
+  el('levels').textContent = r.ticker+' · '+r.quality+'. '+instruction[r.status]+' ₹'+num(r.trigger)+'. Maximum modeled chase ₹'+num(r.max_chase)+'. Stop ₹'+num(r.stop)+'. ATR(14) ₹'+num(r.atr)+'. Overhead resistance '+(r.resistance==null?'none confirmed in the lookback':'₹'+num(r.resistance))+'.';
+  el('levels').textContent += ' Scenario T1 ₹'+num(r.target)+' and T2 ₹'+num(r.target2)+'.';
   if (r.sector_rs != null) el('levels').textContent += ' Industry relative return '+num(100*r.sector_rs)+' percentage points.';
   el('fill').value=num(r.entry);
   el('flags').textContent = r.flags.length ? r.flags.map(flag=>flag.type+' '+flag.date+' ('+flag.source+')').join(' · ') : data.flags_loaded?'No matching event in the supplied file. Check coverage.':'Event and surveillance coverage unavailable.';
   size();
-  el('plan').scrollIntoView({block:'start'});
+  selectView('plan');
 }
 function render() {
   if (!data) { el('source').textContent = 'Run scan.py to load the latest completed session.'; return; }
@@ -173,11 +255,29 @@ function render() {
   if (data.backtest) {
     el('validation').hidden=false;
     el('metrics-backtest').replaceChildren(...Object.entries(data.backtest).map(([mode,results])=>{
-      const p=document.createElement('p');
-      p.textContent=mode+': '+results.closed_trades+' closed trades, '+results.open_positions+' still open · Win rate '+pct(results.win_rate)+' · Expectancy '+num(results.expectancy_r)+'R · Profit factor '+num(results.profit_factor)+' · Max drawdown '+pct(results.max_drawdown)+' · Ending equity '+money(results.ending_equity)+(data.point_in_time_roster?' · Supplied dated rosters.':' · Single roster; survivorship bias applies.');
+      const title=document.createElement('h2');
+      title.textContent=mode==='fixed'?'Fixed exit':'Hybrid exit';
+      const dates=document.createElement('p');
+      const start=results.equity?.[1]?.[0];
+      const end=results.equity?.at(-1)?.[0];
+      dates.textContent=(start && end ? start+' to '+end+' · ' : '')+
+        (data.point_in_time_roster?'Dated constituent rosters':'Single roster · Survivorship bias applies');
+      const stats=document.createElement('div');
+      stats.className='metrics';
+      const values=[['Closed trades',results.closed_trades],['Open positions',results.open_positions],
+        ['Win rate',pct(results.win_rate)],['Expectancy',results.expectancy_r==null?'—':num(results.expectancy_r)+'R'],
+        ['Profit factor',num(results.profit_factor)],['Max drawdown',pct(results.max_drawdown)],
+        ['Ending equity',money(results.ending_equity)]];
+      for (const [label,value] of values) {
+        const card=document.createElement('div'); card.className='metric';
+        const amount=document.createElement('strong'); amount.textContent=value;
+        card.append(amount,label);stats.append(card);
+      }
       const detail=document.createElement('p');
-      detail.textContent=Object.entries(results.by_regime).map(([regime, group])=>regime+' '+group.trades+' trades, '+num(group.expectancy_r)+'R').join(' · ');
-      const section=document.createElement('section'); section.append(p,detail); return section;
+      detail.textContent=Object.entries(results.by_regime).map(([regime,group])=>regime+' '+group.trades+
+        (group.trades===1?' trade, ':' trades, ')+num(group.expectancy_r)+'R').join(' · ');
+      const section=document.createElement('section');section.className='panel';
+      section.append(title,dates,stats,detail);return section;
     }));
   }
   const partial = c.screened !== data.universe;
@@ -192,27 +292,57 @@ function render() {
     const strong=document.createElement('strong'); strong.textContent=value;
     box.append(strong, label); return box;
   }));
-  const matching = data.candidates.filter(r => ['setup','status','quality'].every(k => el(k).value === 'All' || el(k).value === r[k]) && r.ticker.toLowerCase().includes(el('search').value.toLowerCase().trim()));
+  const query = tickerQuery(el('search').value);
+  const matchesQuery = new Set(findCompanies(catalog,query,catalog.length).map(row=>row.symbol));
+  const matching = data.candidates.filter(r => ['setup','status','quality'].every(k => el(k).value === 'All' || el(k).value === r[k]) && (!query || matchesQuery.has(r.ticker) || r.ticker.includes(query)));
   const sort=el('sort').value;
   if(sort==='setup') matching.sort((a,b)=>a.setup.localeCompare(b.setup)||a.ticker.localeCompare(b.ticker));
   else if(sort==='upside') matching.sort((a,b)=>b.target/b.entry-a.target/a.entry);
   else if(sort!=='rank') matching.sort((a,b)=>b[sort]-a[sort]);
-  el('empty').textContent = matching.length ? '' : 'No candidates match the current filters and available data.';
-  el('rows').replaceChildren(...matching.map(r => {
+  const pages=Math.max(1,Math.ceil(matching.length/pageSize));
+  page=Math.min(page,pages-1);
+  el('empty').textContent = matching.length ? '' : 'No setups match your filters.';
+  el('swing-table').hidden=!matching.length;
+  el('pager').hidden=!matching.length;
+  el('page-count').textContent=(page*pageSize+1)+'–'+Math.min((page+1)*pageSize,matching.length)+' of '+matching.length;
+  el('previous').disabled=page===0;
+  el('next').disabled=page===pages-1;
+  el('rows').replaceChildren(...matching.slice(page*pageSize,(page+1)*pageSize).map(r => {
     const tr=document.createElement('tr');
-    const values = [r.ticker,r.setup,r.status,r.quality,num(r.close),num(r.trigger),num(r.stop),num(r.target),num(r.target2),num(100*(r.target/r.entry-1))+'%',num(r.rr)];
-    const labels = ['','Setup','Status','Plan','Close ₹','Trigger ₹','Stop ₹','Target 1 ₹','Target 2 ₹','T1 upside','T1 R:R'];
-    values.forEach((value,index) => { const cell=tr.insertCell(); cell.textContent=value; cell.dataset.label=labels[index]; });
+    const stock=tr.insertCell();
+    stock.textContent=r.ticker;
     const chart = document.createElement('a');
     chart.href='https://www.tradingview.com/chart/?symbol='+encodeURIComponent('NSE:'+r.ticker);
-    chart.target='_blank'; chart.rel='noopener'; chart.textContent='TradingView'; tr.insertCell().append(chart);
-    const research=document.createElement('button'); research.textContent='Plan';
-    research.addEventListener('click', () => showPlan(r));
-    tr.insertCell().textContent=r.flags.length ? r.flags.map(flag=>flag.type).join(', ') : '—';
-    tr.insertCell().append(research); return tr;
+    chart.target='_blank'; chart.rel='noopener'; chart.textContent='Chart';
+    chart.className='chart'; chart.setAttribute('aria-label','TradingView chart for '+r.ticker);
+    stock.append(chart);
+    const name=document.createElement('span');
+    name.className='stock-name';name.textContent=companyNames.get(r.ticker)||'';
+    stock.append(name);
+    const values=[r.setup,r.status,r.quality,num(r.close),num(r.trigger),num(r.stop),num(r.target),num(r.rr)];
+    const labels=['Setup','Status','Plan','Close ₹','Trigger ₹','Stop ₹','T1 ₹','T1 R:R'];
+    values.forEach((value,index)=>{
+      const cell=tr.insertCell(); cell.dataset.label=labels[index];
+      if(index===2){
+        const badge=document.createElement('span');
+        badge.className='badge '+(r.quality==='Plan ready'?'ready':'limited');
+        badge.textContent=value;cell.append(badge);
+      } else cell.textContent=value;
+    });
+    const plan=document.createElement('button');
+    plan.textContent='View plan';plan.setAttribute('aria-label','View plan for '+r.ticker);
+    plan.addEventListener('click',()=>showPlan(r));
+    const action=tr.insertCell();action.dataset.label='Action';action.append(plan);
+    return tr;
   }));
 }
-['setup','status','quality','search','sort'].forEach(id => el(id).addEventListener('input',render));
+['setup','status','quality','search','sort'].forEach(id=>el(id).addEventListener('input',()=>{page=0;render();}));
+el('previous').addEventListener('click',()=>{if(page>0){page-=1;render();}});
+el('next').addEventListener('click',()=>{page+=1;render();});
+el('reset-filters').addEventListener('click',()=> {
+  for (const id of ['setup','status','quality']) el(id).value='All';
+  el('search').value=''; el('sort').value='rank'; page=0; render();
+});
 ['capital','risk-pct','cost','fill','dp','exit-mode'].forEach(id => el(id).addEventListener('input',size));
 let intradayRows;
 let pendingBars;
@@ -221,6 +351,72 @@ let dataRevision = 0;
 const daySource = el('day-source');
 const daySymbol = el('day-symbol');
 const dayRefresh = el('day-refresh');
+const suggestionList = el('day-suggestions');
+let suggestions = [];
+let activeSuggestion = -1;
+
+function closeSuggestions() {
+  suggestionList.hidden=true;
+  daySymbol.setAttribute('aria-expanded','false');
+  daySymbol.removeAttribute('aria-activedescendant');
+  activeSuggestion=-1;
+}
+
+function chooseTicker(symbol) {
+  daySymbol.value=symbol;
+  el('day-selected').textContent=companyNames.get(symbol) || '';
+  closeSuggestions();
+}
+
+function activateSuggestion(index) {
+  activeSuggestion=index;
+  [...suggestionList.children].forEach((option,i)=>option.setAttribute('aria-selected',String(i===index)));
+  daySymbol.setAttribute('aria-activedescendant','ticker-option-'+index);
+}
+
+function showSuggestions() {
+  suggestions=findCompanies(catalog,daySymbol.value);
+  closeSuggestions();
+  suggestionList.replaceChildren(...suggestions.map(({symbol,name},index)=>{
+    const option=document.createElement('li');
+    option.id='ticker-option-'+index;
+    option.setAttribute('role','option');
+    option.setAttribute('aria-selected','false');
+    const ticker=document.createElement('strong');
+    ticker.textContent=symbol;
+    const company=document.createElement('small');
+    company.textContent=name;
+    option.append(ticker,company);
+    option.addEventListener('pointerdown',event=>event.preventDefault());
+    option.addEventListener('click',()=>{chooseTicker(symbol);daySymbol.focus();});
+    return option;
+  }));
+  if(suggestions.length){
+    suggestionList.hidden=false;
+    daySymbol.setAttribute('aria-expanded','true');
+  }
+}
+daySymbol.addEventListener('input',()=>{
+  el('day-selected').textContent='';
+  showSuggestions();
+});
+daySymbol.addEventListener('blur',closeSuggestions);
+daySymbol.addEventListener('keydown',event=>{
+  if(event.key==='Escape' && !suggestionList.hidden){
+    event.preventDefault(); closeSuggestions(); return;
+  }
+  if(event.key==='ArrowDown' || event.key==='ArrowUp'){
+    if(suggestionList.hidden) showSuggestions();
+    if(!suggestions.length) return;
+    event.preventDefault();
+    const step=event.key==='ArrowDown'?1:-1;
+    const start=activeSuggestion<0?(step>0?-1:0):activeSuggestion;
+    activateSuggestion((start+step+suggestions.length)%suggestions.length);
+  }
+  if(event.key==='Enter' && !suggestionList.hidden && activeSuggestion>=0){
+    event.preventDefault(); chooseTicker(suggestions[activeSuggestion].symbol);
+  }
+});
 
 async function loadBars(symbol) {
   if (location.protocol === 'file:') {
@@ -269,17 +465,23 @@ async function loadBars(symbol) {
 }
 el('day-symbol-form').addEventListener('submit',event=>{
   event.preventDefault();
-  loadBars(daySymbol.value.trim());
+  const symbol=tickerQuery(daySymbol.value);
+  if (!companyNames.has(symbol)) {
+    daySource.textContent='Select a company from the suggestions or enter an exact Nifty 500 ticker.';
+    daySymbol.focus();
+    return;
+  }
+  chooseTicker(symbol);
+  loadBars(symbol);
 });
 el('day-plan').addEventListener('click',()=>{
   if (!selected) return;
-  daySymbol.value=selected.ticker;
-  el('intraday').open=true;
-  el('intraday').scrollIntoView({block:'start'});
+  chooseTicker(selected.ticker);
+  selectView('intraday');
   loadBars(selected.ticker);
 });
 setInterval(()=>{
-  if (dayRefresh.checked && !document.hidden && el('intraday').open &&
+  if (dayRefresh.checked && !document.hidden && !el('intraday').hidden &&
       loadedSymbol && !pendingBars && loadedSymbol === daySymbol.value.trim()) loadBars(loadedSymbol);
 },60_000);
 const intradayFile = el('intraday-file');

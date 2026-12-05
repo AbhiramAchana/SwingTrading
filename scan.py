@@ -28,17 +28,24 @@ def fetch(url):
         return response.read()
 
 
-def constituents(csv_path):
+def constituent_catalog(csv_path):
     content = csv_path.read_bytes() if csv_path else fetch(CONSTITUENTS)
     rows = csv.DictReader(io.StringIO(content.decode("utf-8-sig")))
-    roster = {}
+    catalog = {}
     for row in rows:
         symbol = (row.get("Symbol") or "").strip()
         if symbol and all(c.isalnum() or c in "-&_" for c in symbol):
-            roster[symbol] = (row.get("Industry") or "").strip()
-    if len(roster) != 500:
-        raise ValueError(f"Expected 500 unique Nifty 500 symbols, found {len(roster)}.")
-    return roster
+            catalog[symbol] = {
+                "name": (row.get("Company Name") or symbol).strip() or symbol,
+                "industry": (row.get("Industry") or "").strip(),
+            }
+    if len(catalog) != 500:
+        raise ValueError(f"Expected 500 unique Nifty 500 symbols, found {len(catalog)}.")
+    return catalog
+
+
+def constituents(csv_path):
+    return {symbol: company["industry"] for symbol, company in constituent_catalog(csv_path).items()}
 
 
 def bars(symbol, cutoff):
@@ -133,20 +140,23 @@ def scan(args):
     if args.roster_dir:
         for file in sorted(args.roster_dir.glob("????-??-??.csv")):
             effective = dt.date.fromisoformat(file.stem).isoformat()
-            roster_archive.append((effective, constituents(file)))
+            roster_archive.append((effective, constituent_catalog(file)))
         if not roster_archive:
             raise ValueError("No dated constituent files in --roster-dir")
     else:
-        roster = constituents(args.constituents)
+        catalog = constituent_catalog(args.constituents)
 
-    def roster_on(date):
+    def catalog_on(date):
         if not roster_archive:
-            return roster
+            return catalog
         match = next((members for effective, members in reversed(roster_archive)
                       if effective <= date), None)
         if match is None:
             raise ValueError(f"No point-in-time roster available on {date}")
         return match
+
+    def roster_on(date):
+        return {symbol: stock["industry"] for symbol, stock in catalog_on(date).items()}
     today = dt.datetime.now(IST)
     cutoff = args.backtest_end or today.date()
     if not args.backtest_end and today.time() < dt.time(16, 0):
@@ -267,6 +277,7 @@ def scan(args):
         "regime_gate": args.regime_gate, "adjustments_loaded": bool(args.corporate_actions),
         "constituents": "Dated constituent archive" if args.roster_dir else "User-supplied CSV" if args.constituents else "Nifty Indices",
         "point_in_time_roster": bool(args.roster_dir),
+        "ticker_catalog": [[symbol, stock["name"]] for symbol, stock in catalog_on(session).items()],
         "price_source": "NSE official cash bhavcopy and index closes" if sessions else "Yahoo Finance daily OHLCV",
     }
 
@@ -275,6 +286,7 @@ def report(result, name="Latest scan.html"):
     template = (ROOT / "dashboard.html").read_text(encoding="utf-8")
     script = (ROOT / "intraday.js").read_text(encoding="utf-8-sig")
     template = template.replace("/*INTRADAY_MODULE*/", script)
+    template = template.replace("/*SYMBOLS_MODULE*/", (ROOT / "symbols.js").read_text(encoding="utf-8-sig"))
     data = json.dumps(result, ensure_ascii=False).replace("<", "\\u003c")
     path = ROOT / name
     path.write_text(template.replace("/*SCAN_DATA*/ null", data), encoding="utf-8")

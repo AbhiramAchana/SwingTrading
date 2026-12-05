@@ -74,8 +74,9 @@ by Jake Schincariol (MIT, reviewed at revision 3d0f4ef). Swing Desk implements
 these calculations locally. The upstream Codex skills are optional and use
 their own US-market assumptions.
 
-On the Vercel deployment, expand **NSE intraday lab**, enter an NSE ticker
-and select **Load five-minute bars**. A **Trade plan** also opens the lab
+On the Vercel deployment, expand **NSE intraday lab**, type a company
+name or NSE ticker, choose a result from the official Nifty 500 list, and
+select **Load five-minute bars**. A **Trade plan** also opens the lab
 with that stock selected. The same-origin service retrieves recent Yahoo
 Finance five-minute cash-equity bars. The dashboard shows the source and
 last completed bar, and can refresh the selected symbol every minute while
