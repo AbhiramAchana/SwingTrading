@@ -8,3 +8,7 @@ cache/
 Latest scan.html
 vercel-site/
 .vercel/
+
+dev-preview/
+*.local.csv
+Dev scan.html

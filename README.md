@@ -1,6 +1,6 @@
 # SwingTrading
 
-Swing Desk is a local Nifty 500 swing-trade research screener for Windows. It ranks end-of-day breakouts, pullbacks, and tight consolidations, then shows conditional targets, invalidation levels, and position-size scenarios. It can prepare compact research prompts for a local Vibe-Trading instance.
+Swing Desk is a local Nifty 500 swing-trade research screener for Windows. It ranks end-of-day breakouts, pullbacks, and tight consolidations, then shows conditional targets, invalidation levels, and position-size scenarios.
 
 ## Run locally
 
@@ -25,3 +25,43 @@ python scan.py --constituents "C:\path\to\ind_nifty500list.csv"
 Sign in to the Vercel CLI, then run `Refresh phone site.cmd`. The script rebuilds and deploys the static snapshot. It requires Node.js/npm. Vercel receives the generated dashboard only. The scanner, API credentials, and market-data cache stay local. Position sizing runs in the browser.
 
 Swing Desk is for research. Targets and P&L are scenarios, and the app does not submit orders.
+
+## Dev research mode
+
+The production snapshot in `public/` is deliberately independent of these
+experiments. Use `python refresh_dev.py` for the local dev dashboard.
+
+- `--rules baseline` preserves existing scan classification.
+- `--rules tight` tests stronger breakout, pullback and consolidation filters,
+  NSE EQ-only tradeability, median turnover, flat-range warning, and Wilder ATR.
+- `--rules leader-baseline` adds 200-day and relative-strength qualification
+  to baseline setups. `--rules leadership` combines leadership and tightened setups.
+- `--regime-gate` opts into risk sizing. Missing inputs produce an unknown
+  state and block new modeled entries when this gate is enabled. Industry
+  relative strength uses group constituents versus Nifty 50 as a proxy.
+  Use `--sector-floor -1` to test the proposed minimum of -1 percentage point.
+- Supply `--corporate-actions actions.local.csv` with columns
+  `symbol,ex_date,price_factor,source` to apply independently verified split
+  and bonus factors. The factor is new price basis divided by old price basis.
+  Unresolved price/ISIN breaks are excluded, never heuristically adjusted.
+- Supply `--risk-flags flags.local.csv` with
+  `symbol,date,end_date,type,source`. Types are earnings, ex-date, ASM, GSM,
+  T2T, and circuit. Use the effective date and end date for active surveillance
+  flags. For earnings and ex-date, the warning window is 10 calendar days.
+  `--block-flagged` enables a hard exclusion on matching flags. Missing feeds
+  are indicated in the dashboard. Use only point-in-time flags for a replay.
+- `python refresh_dev.py --backtest-sessions 24` runs both exit variants.
+  V0 fixed exits close at the full-position T2 or session 10, subject to stops.
+  The hybrid tests half at T1 and a next-open EMA exit after a closing signal.
+  Next-session signals expire if unfilled; gaps, stop-first ordering,
+  cash limits, and per-sell flat costs are modeled. Open positions are
+  marked to market and excluded from closed-trade expectancy.
+- To compare V0–V4 over fixed windows run, for example,
+  `python research.py --window 2026-12-04:24`. Repeat `--window` for
+  disjoint evaluation periods. For longer runs, supply a verified normalized
+  version-2 NSE session archive via `--history-dir`; the public UDiFF loader
+  does not backfill older legacy formats. Use `--roster-dir` for official dated roster CSVs named by effective
+  date (YYYY-MM-DD.csv). Current-constituent runs remain survivorship-biased.
+- For a local daily refresh, run `Schedule dev refresh.ps1 -Register` in
+  PowerShell. It registers a Windows task at 17:30 IST, keeps the old report
+  if the current session is not available, and never pushes or deploys.
