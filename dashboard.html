@@ -49,6 +49,10 @@ th{color:var(--muted);font-size:.82rem}td{font-size:.91rem}td:first-child{font-w
 .suggestions small{display:block;color:var(--muted)}
 .check{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:.9rem}
 .check input{min-height:0}
+.intraday-table table{white-space:normal}
+.intraday-table td,.intraday-table th{padding:8px 5px}
+#focus-results{grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr))}
+#focus-results p{font-size:.9rem;margin:6px 0;overflow-wrap:anywhere}
 footer{margin-top:24px;padding-top:10px;border-top:1px solid var(--border);color:var(--muted);font-size:.82rem}
 @media(max-width:850px){
   .layout{display:block}aside{height:auto;z-index:4;padding:10px 14px;border-right:0;border-bottom:1px solid var(--border)}
@@ -85,12 +89,13 @@ footer{margin-top:24px;padding-top:10px;border-top:1px solid var(--border);color
 <label>Plan <select id="quality"><option>All</option><option>Plan ready</option><option>Wait for room</option><option>Extended</option></select></label>
 <label>Sort <select id="sort"><option value="rank">Desk rank</option><option value="rr">T1 reward/risk</option><option value="upside">T1 upside</option><option value="rs">Relative strength</option><option value="setup">Setup</option></select></label>
 <label>Stock <input id="search" type="search" placeholder="Search name or symbol"></label>
+<button id="ready-only" type="button">Show Plan ready</button>
 <button id="reset-filters" type="button">Reset filters</button>
 </div>
 <div class="scroller card-table" id="swing-table"><table>
 <thead><tr><th>Stock</th><th>Setup</th><th>Status</th><th>Plan</th><th>Close ₹</th><th>Trigger ₹</th><th>Stop ₹</th><th>T1 ₹</th><th>T1 R:R</th><th>Action</th></tr></thead>
 <tbody id="rows"></tbody></table></div>
-<p id="empty" role="status"></p>
+<p id="empty" role="status"></p><p id="filter-state" role="status"></p>
 <div class="pager" id="pager"><button id="previous" type="button">Previous</button><span id="page-count"></span><button id="next" type="button">Next</button></div>
 </div></section>
 <section id="plan" data-view hidden><header><h1>Trade plan</h1></header><div class="panel"><p id="levels">Select a row’s Plan button to see entry, exits and position sizing.</p>
@@ -107,8 +112,19 @@ footer{margin-top:24px;padding-top:10px;border-top:1px solid var(--border);color
 <div class="controls"><a id="company" href="https://www.screener.in/" target="_blank" rel="noopener">Open Screener.in</a></div>
 </div></section>
 <section id="intraday" data-view hidden>
-<header><h1>NSE intraday lab</h1></header><div class="panel">
-<p>Replay long opening-range breakouts on five-minute NSE cash-equity bars. Regular sessions only. Use the official exchange calendar to verify session dates.</p>
+<header><h1>NSE intraday lab</h1></header>
+<section class="panel"><h2>Focus watchlist</h2><p id="focus-summary"></p>
+<div class="controls">
+<label>Exit policy <select id="focus-mode"><option value="mis">Intraday · flat by 15:20</option><option value="delivery">Delivery · allow qualified carry</option></select></label>
+<label>Max capital per stock % <input id="focus-allocation" type="number" min="1" max="100" value="20"></label>
+<button id="focus-run" type="button" class="primary">Refresh focus watchlist</button>
+<label class="check"><input id="focus-refresh" type="checkbox"> Refresh while this view is open</label>
+</div>
+<p id="focus-progress" role="status"></p><div id="focus-results" class="metrics"></div>
+<details><summary>Focus strategy rules</summary><p>Uses the next session after the daily scan. Requires the stock and Nifty BeES benchmark ETF above session VWAP, at least 15 prior same-time volume observations, 1.8× relative volume, and a close in the top 35% of the breakout bar. Looks for completed bar closes by 11:30 or from 13:35 to 14:45 IST. Each result is an independent paper scenario, with estimated NSE fees and 0.05% slippage per side. Delivery carry is evaluated at 15:20 from the last completed bar.</p></details>
+</section>
+<div class="panel">
+<h2>Single-stock ORB baseline</h2><p>Compare the earlier opening-range model on any Nifty 500 stock.</p>
 <form class="controls" id="day-symbol-form">
 <div class="symbol-box"><label for="day-symbol">NSE stock
 <input id="day-symbol" type="text" placeholder="Search company or ticker" maxlength="100" required autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="day-suggestions">
@@ -130,10 +146,20 @@ footer{margin-top:24px;padding-top:10px;border-top:1px solid var(--border);color
 <button id="day-run" type="button" disabled>Run intraday replay</button>
 </div>
 <p id="day-status" role="status"></p>
-<div class="scroller card-table"><table><thead><tr><th>Session</th><th>Symbol</th><th>Status</th><th>Trigger ₹</th><th>Confirmed IST</th><th>Entry ₹</th><th>Stop ₹</th><th>Target ₹</th><th>Shares</th><th>Exit IST</th><th>Exit ₹</th><th>Net ₹</th><th>R</th></tr></thead><tbody id="day-rows"></tbody></table></div>
+<div class="scroller card-table intraday-table"><table><thead><tr><th>Session</th><th>Symbol</th><th>Status</th><th>Trigger ₹</th><th>Entry ₹</th><th>Stop ₹</th><th>Target ₹</th><th>Net ₹</th><th>R</th></tr></thead><tbody id="day-rows"></tbody></table></div>
 <p>The 09:15–09:30 range sets the trigger and midpoint stop. Confirmation requires a completed close above the range by 14:00. The simulator uses the next bar’s open, skips gaps above the chase limit, checks the stop before the target when both trade in one bar, and exits at the 15:20 open. Each symbol-session is replayed independently.</p>
 <p><a target="_blank" rel="noopener" href="https://www.nseindia.com/companies-listing/corporate-filings-announcements">NSE corporate announcements</a> · <a target="_blank" rel="noopener" href="https://www.nseindia.com/companies-listing/corporate-filings-board-meetings">NSE board meetings</a></p>
-</div></section>
+</div>
+<section class="panel"><h2>Paper trade journal</h2><form class="controls" id="journal-form">
+<label>Ticker <input id="journal-symbol" required maxlength="28"></label>
+<label>Mode <select id="journal-mode"><option value="mis">Intraday</option><option value="delivery">Delivery</option></select></label>
+<label>Shares <input id="journal-shares" type="number" min="1" step="1" required></label>
+<label>Actual entry ₹ <input id="journal-entry" type="number" min=".01" step=".01" required></label>
+<label>Actual exit ₹ <input id="journal-exit" type="number" min=".01" step=".01" required></label>
+<label>Planned stop ₹ <input id="journal-stop" type="number" min=".01" step=".01" required></label>
+<button type="submit">Record paper fill</button>
+</form><p id="journal-status" role="status"></p><ul id="journal-entries"></ul></section>
+</section>
 <section id="replay" data-view hidden><header><h1>Historical replay</h1></header><div class="panel" id="validation"><div id="metrics-backtest"><p>No replay in this snapshot.</p></div></div></section>
 <section id="rules" data-view hidden><header><h1>Screen rules</h1></header><div class="panel"><p id="rules-summary"></p><p>Baseline rules: close above the 20-day average, 20-day average above the 50-day average, positive 20-session relative return against the Nifty 50, and minimum average turnover. Breakouts require volume at least 1.25 times the prior 20-session average. Pullbacks close within 3% above the 20-day average. Tight consolidations have a five-session range at most 4.5% of the close.</p><p>Target 1 is 1.5 times stop distance, capped at the nearest confirmed swing high above entry. Target 2 is a 2.5R extension for scenarios where resistance clears. Plans with less than 1.25R room at Target 1 are flagged. Ranking prioritizes non-extended setups and room to Target 1, followed by relative strength and volume.</p></div></section>
 <footer>End-of-day swing snapshot · Research and simulation only</footer>
@@ -141,6 +167,7 @@ footer{margin-top:24px;padding-top:10px;border-top:1px solid var(--border);color
 <script>
 /*INTRADAY_MODULE*/
 /*SYMBOLS_MODULE*/
+/*FOCUS_MODULE*/
 </script>
 <script>
 const data = /*SCAN_DATA*/ null;
@@ -306,7 +333,9 @@ function render() {
   else if(sort!=='rank') matching.sort((a,b)=>b[sort]-a[sort]);
   const pages=Math.max(1,Math.ceil(matching.length/pageSize));
   page=Math.min(page,pages-1);
-  el('empty').textContent = matching.length ? '' : 'No setups match your filters.';
+  const ready=data.candidates.filter(r=>r.quality==='Plan ready').length;
+  el('filter-state').textContent=ready+' Plan ready in this scan'+(el('quality').value==='Plan ready'?' · '+matching.length+' match your other filters':'');
+  el('empty').textContent = matching.length ? '' : 'No setups match the current combination. Clear the other filters or use Show Plan ready.';
   el('swing-table').hidden=!matching.length;
   el('pager').hidden=!matching.length;
   el('page-count').textContent=(page*pageSize+1)+'–'+Math.min((page+1)*pageSize,matching.length)+' of '+matching.length;
@@ -344,10 +373,12 @@ function render() {
 ['setup','status','quality','search','sort'].forEach(id=>el(id).addEventListener('input',()=>{page=0;render();}));
 el('previous').addEventListener('click',()=>{if(page>0){page-=1;render();}});
 el('next').addEventListener('click',()=>{page+=1;render();});
-el('reset-filters').addEventListener('click',()=> {
+function resetFilters(quality='All') {
   for (const id of ['setup','status','quality']) el(id).value='All';
-  el('search').value=''; el('sort').value='rank'; page=0; render();
-});
+  el('quality').value=quality; el('search').value=''; el('sort').value='rank'; page=0; render();
+}
+el('reset-filters').addEventListener('click',()=>resetFilters());
+el('ready-only').addEventListener('click',()=>resetFilters('Plan ready'));
 ['capital','risk-pct','cost','fill','dp','exit-mode'].forEach(id => el(id).addEventListener('input',size));
 let intradayRows;
 let pendingBars;
@@ -529,15 +560,150 @@ function runIntraday() {
   el('day-status').textContent=results.length+' replayed · '+closed.length+' closed simulations'+
     (closed.length?' · Mean net R '+num(closed.reduce((sum,r)=>sum+r.r,0)/closed.length):'')+
     (results.length>1000?' · Showing first 1,000 rows.':'');
-  const labels=['Session','Symbol','Status','Trigger ₹','Confirmed IST','Entry ₹','Stop ₹','Target ₹','Shares','Exit IST','Exit ₹','Net ₹','R'];
+  const labels=['Session','Symbol','Status','Trigger ₹','Entry ₹','Stop ₹','Target ₹','Net ₹','R'];
   el('day-rows').replaceChildren(...results.slice(0,1000).map(r=>{
     const tr=document.createElement('tr');
-    const values=[r.date,r.symbol,r.status,num(r.trigger),labelMinute(r.confirmation),num(r.fill),num(r.stop),num(r.target),r.shares??'—',labelMinute(r.exitMinute),num(r.exit),num(r.pnl),num(r.r)];
+    const values=[r.date,r.symbol,r.status,num(r.trigger),num(r.fill),num(r.stop),num(r.target),num(r.pnl),num(r.r)];
     values.forEach((value,i)=>{const cell=tr.insertCell();cell.dataset.label=labels[i];cell.textContent=value;});
     return tr;
   }));
 }
 el('day-run').addEventListener('click',runIntraday);
+
+const focus = (data?.candidates || []).filter(row=>row.quality==='Plan ready' &&
+  !row.flags?.some(flag=>flag.type==='earnings')).slice(0,8);
+const focusBlocked = !data?.context || !['Risk-on','Choppy'].includes(data.context.regime);
+el('focus-summary').textContent = !data ? 'Load a swing scan first.' :
+  data.session+' scan · '+data.context?.regime+' · '+focus.length+' focus candidates · '+data.rules+
+  ' rules. '+(focusBlocked?'No new modeled longs for this regime.':'Uses known event flags when supplied.');
+el('focus-run').disabled = focusBlocked || !focus.length;
+
+async function fetchFocusBars(symbol) {
+  const response=await fetch('/api/intraday?history=rvol&symbol='+encodeURIComponent(symbol));
+  if(!response.ok) throw new Error(symbol+' data unavailable.');
+  return parseIntraday(await response.text());
+}
+function focusSettings() {
+  return {capital:Number(el('capital').value),riskRate:Number(el('risk-pct').value)/100,
+    allocation:Number(el('focus-allocation').value)/100,dp:Number(el('dp').value),slippage:.0005,
+    hold:el('focus-mode').value==='delivery'};
+}
+function focusCard(plan,result) {
+  const card=document.createElement('article');card.className='metric';
+  const title=document.createElement('strong');title.textContent=plan.ticker;
+  const status=document.createElement('p');status.textContent=(result.date?result.date+' · ':'')+result.status;
+  const levels=document.createElement('p');levels.textContent='Trigger '+money(result.trigger??plan.trigger)+' · Max chase '+money(result.maxChase??plan.max_chase);
+  card.append(title,status,levels);
+  if(result.fill!=null){
+    const trade=document.createElement('p');
+    trade.textContent='Entry '+money(result.fill)+' · Stop '+money(result.stop)+' · T1 '+(result.target==null?'—':money(result.target));
+    card.append(trade);
+  }
+  if(result.shares){
+    const risk=document.createElement('p');
+    risk.textContent=result.shares+' shares · Position '+money(result.positionValue)+' · Target risk '+money(result.riskBudget)+
+      ' · Effective stop risk '+money(result.stopRisk)+' · Est. stop costs '+money(result.fees)+
+      (result.feeHeavy?' · Fees exceed 10% of gross stop risk.':'');
+    card.append(risk);
+  }
+  if(result.pnl!=null){
+    const pnl=document.createElement('p');pnl.textContent='Net P&L '+money(result.pnl)+' · '+num(result.r)+'R';card.append(pnl);
+  }
+  if(result.markedPrice!=null){
+    const carry=document.createElement('p');carry.textContent='15:20 mark '+money(result.markedPrice)+
+      ' · Follow-up scenario: half at T1, then breakeven stop and daily EMA10 trail. The outcome needs later daily bars.';card.append(carry);
+  }
+  return card;
+}
+el('focus-results').replaceChildren(...focus.map(plan=>focusCard(plan,
+  {status:focusBlocked?'Regime gate blocks new longs':'On watchlist · awaiting next-session bars'})));
+let focusLoaded=false;
+async function refreshFocus(){
+  if(focusBlocked || !focus.length || el('focus-run').disabled) return;
+  if(location.protocol==='file:'){el('focus-progress').textContent='Open the localhost or Vercel dashboard to load the watchlist.';return;}
+  const settings=focusSettings();
+  const valid=Object.entries(settings).every(([key,value])=>key==='hold'||Number.isFinite(value));
+  if(!valid || settings.capital<=0 || settings.riskRate<=0 || settings.riskRate>1 || settings.allocation<=0 || settings.allocation>1 || settings.dp<0){
+    el('focus-progress').textContent='Check the account, risk, allocation and DP inputs.';return;
+  }
+  focusLoaded=true;
+  el('focus-run').disabled=true;
+  el('focus-results').replaceChildren();
+  el('focus-progress').textContent='Loading the watchlist and benchmark ETF…';
+  try{
+    const market=await fetchFocusBars('NIFTYBEES');
+    const session=market.filter(row=>row.date>data.session).at(-1);
+    if(!session){
+      el('focus-progress').textContent='Awaiting the first NSE session after '+data.session+'. Showing the watchlist from that scan.';
+      el('focus-results').replaceChildren(...focus.map(plan=>focusCard(plan,replayFocus(null,plan,[],null,settings))));
+      return;
+    }
+    for(let i=0;i<focus.length;i+=3){
+      const cards=await Promise.all(focus.slice(i,i+3).map(async plan=>{
+        try{
+          const history=await fetchFocusBars(plan.ticker);
+          const current=history.find(row=>row.date===session.date);
+          return focusCard(plan,current?replayFocus(current,plan,history,session,settings):
+             {date:session.date,status:'No stock bars for the benchmark session'});
+        } catch(error){return focusCard(plan,{date:session.date,status:error.message});}
+      }));
+      el('focus-results').append(...cards);
+    }
+    el('focus-progress').textContent='Session '+session.date+' · Completed Yahoo Finance bars · Nifty BeES used as the VWAP benchmark proxy.';
+  } catch(error){el('focus-progress').textContent=error.message;}
+  finally{el('focus-run').disabled=false;}
+}
+el('focus-run').addEventListener('click',refreshFocus);
+function maybeLoadFocus(){
+  if(!el('intraday').hidden && !focusLoaded && location.protocol!=='file:') refreshFocus();
+}
+for(const link of navigation) if(link.hash==='#intraday') link.addEventListener('click',maybeLoadFocus);
+el('day-plan').addEventListener('click',maybeLoadFocus);
+window.addEventListener('hashchange',maybeLoadFocus);
+maybeLoadFocus();
+setInterval(()=>{
+  if(el('focus-refresh').checked && !document.hidden && !el('intraday').hidden) refreshFocus();
+},60_000);
+
+let journal=[];
+try{
+  const saved=JSON.parse(localStorage.getItem('swing-desk-paper-journal') || '[]');
+  if(Array.isArray(saved)) journal=saved;
+}catch{}
+function displayJournal(){
+  el('journal-entries').replaceChildren(...journal.slice().reverse().map(row=>{
+    const item=document.createElement('li');
+    item.textContent=row.date+' · '+row.symbol+' · '+row.mode+' · '+row.shares+' shares · Entry '+money(row.entry)+
+      ' · Exit '+money(row.exit)+' · Net '+money(row.pnl)+' · '+num(row.r)+'R';
+    return item;
+  }));
+}
+el('journal-form').addEventListener('submit',event=>{
+  event.preventDefault();
+  const symbol=tickerQuery(el('journal-symbol').value);
+  const mode=el('journal-mode').value;
+  const shares=Number(el('journal-shares').value);
+  const entry=Number(el('journal-entry').value);
+  const exit=Number(el('journal-exit').value);
+  const stop=Number(el('journal-stop').value);
+  const dp=Number(el('dp').value);
+  if(!companyNames.has(symbol)||!Number.isSafeInteger(shares)||shares<=0||
+     ![entry,exit,stop,dp].every(Number.isFinite)||stop<=0||entry<=stop||exit<=0||dp<0){
+    el('journal-status').textContent='Use a listed ticker, positive whole shares and a stop below entry.';return;
+  }
+  const entryFee=cashFee(entry*shares,'buy',mode,dp,0);
+  const pnl=(exit-entry)*shares-entryFee-cashFee(exit*shares,'sell',mode,dp,0);
+  const risk=(entry-stop)*shares+entryFee+cashFee(stop*shares,'sell',mode,dp,0);
+  const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Kolkata'}).format(new Date());
+  journal.push({date,symbol,mode,shares,entry,exit,pnl,r:pnl/risk});
+  try{
+    localStorage.setItem('swing-desk-paper-journal',JSON.stringify(journal));
+    el('journal-status').textContent='Paper fill saved on this device.';
+  }catch{el('journal-status').textContent='Paper fill recorded for this page only. Browser storage is unavailable.';}
+  el('journal-form').reset();
+  displayJournal();
+});
+displayJournal();
 
 render();
 </script>

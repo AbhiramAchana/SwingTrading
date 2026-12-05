@@ -123,3 +123,41 @@ it as a GitHub Actions secret named `VERCEL_DEPLOY_HOOK`. The workflow will
 call it after a successful current-session refresh. The hook stays in
 GitHub secrets. Deploy the repository root to include the intraday API.
 The older snapshot-only Vercel launcher remains suitable for static reports.
+
+## Focus watchlist and research
+
+Open Intraday Lab to see up to eight plans from the last swing scan. The
+watchlist excludes known earnings flags and gates new scenarios in a Risk-off
+or unknown regime. It inherits the published ruleset and does not treat
+missing event coverage as verified. The stricter leadership rules remain
+available via the existing scan flags.
+
+The lab uses next-session completed bars, the larger of the daily trigger
+and opening-range high, a daily ATR chase limit, a buffered structure stop,
+same-slot RVOL, candle closing strength, and stock and Nifty BeES VWAP.
+Nifty BeES is a traded ETF proxy; the Nifty 50 index itself has no traded
+stock volume. A qualified delivery carry shows its next-step plan. Later
+daily bars are required to measure the partial exit and EMA trail outcome.
+The single-symbol replay is retained as the original ORB baseline.
+
+Fees are modeled using the published Zerodha NSE equity schedule with an
+editable delivery DP fee and 0.05% per-side focus slippage. They are estimates,
+and the paper journal uses observed fill prices entered locally. It stores data
+only in your browser. It does not connect to a brokerage account.
+
+For archive testing, run:
+
+```text
+node focus_research.mjs FIVE_MIN_CSV_DIR DATED_PLANS.json DAILY_BARS.json REPORT.json
+```
+
+The CSV directory takes the same schema as the lab, including NIFTYBEES.
+Use disjoint files to avoid duplicate symbol/sessions and include at least
+20 sessions of RVOL warmup. The plans JSON is an array of point-in-time
+candidate records, each with `session,ticker,industry,regime,quality,trigger,
+stop,atr,max_chase,resistance`. Daily bars are a JSON object keyed by symbol,
+with exchange-session bars sorted by date and fields `date,open,high,low,close`.
+The output compares both exit modes, cash and portfolio risk constraints,
+closed-trade expectancy, and realized drawdown. Open positions are held at
+cost in that curve. Historical archive validation and a mark-to-market curve
+require complete point-in-time market and membership data.

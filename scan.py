@@ -109,7 +109,6 @@ def assess(symbol, industry, rows, benchmark, min_turnover):
         return "screened", None
     if trigger <= invalidation:
         return "screened", None
-    status = "Extended" if close > trigger * 1.03 else ("Triggered" if close > trigger else "Watch")
     entry = max(close, trigger)
     overhead = [rows[i][1] for i in range(max(2, len(rows) - 60), len(rows) - 2)
                 if rows[i][1] > entry and
@@ -117,6 +116,7 @@ def assess(symbol, industry, rows, benchmark, min_turnover):
     resistance = min(overhead) if overhead else None
     atr = statistics.mean(max(row[1] - row[2], abs(row[1] - prev[3]), abs(row[2] - prev[3]))
                           for prev, row in zip(rows[-15:-1], rows[-14:]))
+    status = "Extended" if close > trigger + .35 * atr else ("Triggered" if close > trigger else "Watch")
     risk = entry - invalidation
     target1 = min(entry + 1.5 * risk, resistance) if resistance else entry + 1.5 * risk
     target2 = entry + 2.5 * risk
@@ -287,6 +287,7 @@ def report(result, name="Latest scan.html"):
     script = (ROOT / "intraday.js").read_text(encoding="utf-8-sig")
     template = template.replace("/*INTRADAY_MODULE*/", script)
     template = template.replace("/*SYMBOLS_MODULE*/", (ROOT / "symbols.js").read_text(encoding="utf-8-sig"))
+    template = template.replace("/*FOCUS_MODULE*/", (ROOT / "focus.js").read_text(encoding="utf-8-sig"))
     data = json.dumps(result, ensure_ascii=False).replace("<", "\\u003c")
     path = ROOT / name
     path.write_text(template.replace("/*SCAN_DATA*/ null", data), encoding="utf-8")

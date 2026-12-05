@@ -34,12 +34,14 @@ export function GET(request) {
 }
 
 export async function loadIntraday(request, loader) {
-  const symbol = getNseSymbol(new URL(request.url).searchParams.get('symbol'));
+  const params = new URL(request.url).searchParams;
+  const symbol = getNseSymbol(params.get('symbol'));
+  const range = params.get('history') === 'rvol' ? '1mo' : '5d';
   if (!symbol) return Response.json({error:'Enter one NSE cash-equity ticker.'},{status:400});
   let missing = true;
   for (const host of HOSTS) {
     try {
-      const url = 'https://'+host+'/v8/finance/chart/'+encodeURIComponent(symbol+'.NS')+'?range=5d&interval=5m';
+      const url = 'https://'+host+'/v8/finance/chart/'+encodeURIComponent(symbol+'.NS')+'?range='+range+'&interval=5m';
       const response = await loader(url,{headers:{'User-Agent':'Mozilla/5.0','Accept':'application/json'},
         signal:AbortSignal.timeout(5500)});
       if (response.status===404) continue;
