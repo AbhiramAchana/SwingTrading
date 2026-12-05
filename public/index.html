@@ -119,9 +119,13 @@ footer{margin-top:24px;padding-top:10px;border-top:1px solid var(--border);color
 <details id="daily-chart-panel" hidden><summary>60-session chart</summary><div id="daily-chart" class="desk-chart"></div></details>
 <button id="day-plan" type="button" disabled>Open intraday lab for this stock</button>
 <div class="controls"><button id="track" disabled>Track simulated position</button><button id="untrack" disabled>Remove tracked position</button></div>
-<p id="heat"></p>
 <div class="controls"><a id="company" href="https://www.screener.in/" target="_blank" rel="noopener">Open Screener.in</a></div>
-</div></section>
+</div><section class="panel" aria-labelledby="paper-book-title">
+<h2 id="paper-book-title">Tracked paper positions</h2>
+<p id="heat"></p>
+<ul id="paper-book"></ul>
+<p id="book-status" role="status"></p>
+</section></section>
 <section id="intraday" data-view hidden>
 <header><h1>NSE intraday lab</h1></header>
 <section class="panel"><h2>Focus watchlist</h2><p id="focus-summary"></p>
@@ -628,13 +632,18 @@ window.addEventListener('hashchange',()=>showView(location.hash.slice(1),true));
 showView(location.hash.slice(1));
 const catalog = data?.ticker_catalog || [];
 const companyNames = new Map(catalog);
+const swingCandidates=new Map((data?.candidates || []).map(row=>[row.ticker,row]));
 const pageSize = 5;
 let page = 0;
 const num = value => value == null ? '—' : value.toFixed(2);
 let selected;
 let eligible = false;
 let tracked = {};
-try { tracked = JSON.parse(localStorage.getItem("swing-desk-dev-tracked") || "{}"); } catch {}
+try {
+  const saved=JSON.parse(localStorage.getItem("swing-desk-dev-tracked") || "{}");
+  tracked=Object.fromEntries(Object.entries(saved||{}).filter(([,row])=>
+    row && Number.isFinite(row.risk) && row.risk>=0 && Number.isSafeInteger(row.shares) && row.shares>0));
+} catch {}
 const money = value => '₹' + value.toLocaleString('en-IN',{maximumFractionDigits:2});
 const pct = n => n == null ? 'Unavailable' : num(100*n)+'%';
 function heat() {
@@ -645,6 +654,32 @@ function heat() {
   positions.forEach(row=>{if(row.industry) sectors[row.industry]=(sectors[row.industry]||0)+1;});
   const breached = Object.entries(sectors).filter(([,count])=>count>2).map(([name])=>name);
   el('heat').textContent=positions.length+' tracked simulations · '+money(total)+' total modeled stop risk'+(capital>0?' ('+pct(total/capital)+' of account)':'')+(total>capital*.03 || breached.length || positions.length>6?' · Heat limit exceeded':'')+(breached.length?' · Concentration: '+breached.join(', '):'');
+  const book=el('paper-book');
+  book.replaceChildren(...Object.entries(tracked).map(([ticker, row])=>{
+    const item=document.createElement('li');
+    const summary=document.createElement('p');
+    const current=swingCandidates.get(ticker);
+    const levels=row.entry==null?' · Saved sizing only':
+      ' · Tracked '+row.date+' · Proposed entry '+money(row.entry)+' · Stop '+money(row.stop)+
+      ' · T1 '+money(row.target)+' · T2 '+money(row.target2);
+    const mark=current && row.entry!=null && data.session>row.date?
+      ' · Current scan close '+money(current.close)+' on '+data.session:'';
+    summary.textContent=ticker+' · '+row.shares+' shares · Modeled stop risk '+money(row.risk)+levels+mark;
+    const remove=document.createElement('button');
+    remove.type='button';
+    remove.textContent='Remove '+ticker;
+    remove.onclick=()=>{delete tracked[ticker];saveTracked();};
+    item.append(summary,remove);
+    if(current){
+      const open=document.createElement('button');
+      open.type='button';
+      open.textContent='View latest '+ticker+' plan';
+      open.onclick=()=>showPlan(current);
+      item.append(' ',open);
+    }
+    return item;
+  }));
+  book.hidden=!positions.length;
 }
 function size() {
   heat();
@@ -668,6 +703,7 @@ function size() {
   const mode=el('exit-mode').value;
   el('exit-detail').textContent = mode==='fixed' ? 'Fixed exit: close the full position at T2, invalidation, or session 10. T1 is a checkpoint.' : 'Hybrid exit: partial at T1, then trail the remainder using a daily close below the 10-day EMA, with a session-20 cap.';
   el('track').disabled=true;
+  el('track').textContent='Track simulated position';
   el('untrack').disabled=!tracked[r.ticker];
   eligible=false;
   if(reason){el('pnl').textContent='Sizing unavailable. '+reason; return;}
@@ -678,10 +714,18 @@ function size() {
   el('pnl').textContent = shares+' shares · T1 '+money(t1)+' · T2 '+money(t2)+' · '+num(rr)+'R gross at T1 · Net all-out T1 '+money(pnl(t1,shares))+' · Net all-out T2 '+money(pnl(t2,shares))+(mode==='hybrid' && shares>=2?' · Net half T1 / half T2 '+money(pnl(t1,Math.floor(shares/2))+pnl(t2,Math.ceil(shares/2))):'')+' · Modeled stop loss '+money(stopRisk)+'. Gaps may increase the loss.';
   const others=Object.entries(tracked).filter(([ticker])=>ticker!==r.ticker).map(([,value])=>value);
   if(shares && others.length<(r.slots || 6) && others.filter(row=>r.industry && row.industry===r.industry).length<2 && others.reduce((sum,row)=>sum+row.risk,0)+stopRisk<=capital*.03){
-    eligible={risk:stopRisk, shares, industry:r.industry}; el('track').disabled=false;
+    eligible={risk:stopRisk,shares,industry:r.industry,date:data.session,entry,stop:r.stop,target:t1,target2:t2};
+    el('track').textContent=tracked[r.ticker]?'Update tracked simulation':'Track simulated position';
+    el('track').disabled=false;
   }
 }
-function saveTracked() {try{localStorage.setItem("swing-desk-dev-tracked",JSON.stringify(tracked));}catch{} size();}
+function saveTracked() {
+  try{
+    localStorage.setItem("swing-desk-dev-tracked",JSON.stringify(tracked));
+    el('book-status').textContent='';
+  }catch{el('book-status').textContent='Paper position changes are available for this page only.';}
+  size();
+}
 el('track').onclick=()=>{if(selected && eligible){tracked[selected.ticker]=eligible;saveTracked();}};
 el('untrack').onclick=()=>{if(selected){delete tracked[selected.ticker];saveTracked();}};
 function planChartLevels(trigger, stop, target, target2, chase) {
@@ -1232,6 +1276,7 @@ el('journal-restore').onclick=async()=>{
   }
 };
 displayJournal();
+heat();
 
 render();
 </script>
