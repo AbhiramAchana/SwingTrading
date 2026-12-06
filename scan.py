@@ -237,6 +237,8 @@ def scan(args):
                 data["flags"] = applicable
                 data["regime"] = context["regime"] if context else "Unknown"
                 data["risk_scale"] = context["risk_scale"] if args.regime_gate and context and context["regime"] != "Unknown" else (0 if args.regime_gate else 1)
+                if args.risk_off_only and data["regime"] in ("Risk-off", "Unknown"):
+                    data["risk_scale"] = 0
                 data["slots"] = 3 if data["risk_scale"] == .5 else 6
             screened.append((symbol,status,data))
         return screened, context
@@ -263,7 +265,7 @@ def scan(args):
                 key=lambda r:(r["score"],r["ticker"]),reverse=True)
         try:
             experiments = {mode:backtest.simulate(sessions[start-1:],signals,mode,
-                args.backtest_capital,args.round_trip_cost/100,args.dp_fee,adjustments) for mode in ("fixed","hybrid")}
+                args.backtest_capital,args.round_trip_cost/100,args.dp_fee,adjustments) for mode in ("fixed","hybrid","single-trail")}
         except ValueError as error:
             if not args.allow_replay_failure:
                 raise
@@ -276,7 +278,7 @@ def scan(args):
         "min_turnover": args.min_turnover, "candidates": candidates,
         "exclusions": exclusions, "context": context, "rules": args.rules,
         "flags_loaded": bool(args.risk_flags), "backtest": experiments, "replay_error": replay_error,
-        "regime_gate": args.regime_gate, "adjustments_loaded": bool(args.corporate_actions),
+        "regime_gate": args.regime_gate or args.risk_off_only, "risk_off_only": args.risk_off_only, "adjustments_loaded": bool(args.corporate_actions),
         "constituents": "Dated constituent archive" if args.roster_dir else "User-supplied CSV" if args.constituents else "Nifty Indices",
         "point_in_time_roster": bool(args.roster_dir),
         "ticker_catalog": [[symbol, stock["name"]] for symbol, stock in catalog_on(session).items()],
@@ -313,6 +315,7 @@ def main():
     parser.add_argument("--publish-dir", type=pathlib.Path, help="Write an index.html snapshot for static hosting")
     parser.add_argument("--rules", choices=("baseline","tight","leader-baseline","leadership"), default="baseline")
     parser.add_argument("--sector-floor", type=float, help="Optional minimum industry-proxy 20-day RS versus Nifty 50, in percentage points")
+    parser.add_argument("--risk-off-only", action="store_true", help="Block Risk-off or unknown regimes without reducing Choppy sizing")
     parser.add_argument("--regime-gate", action="store_true", help="Apply experimental market-regime sizing")
     parser.add_argument("--risk-flags", type=pathlib.Path, help="Verified event and surveillance CSV")
     parser.add_argument("--block-flagged", action="store_true")
@@ -327,7 +330,7 @@ def main():
     parser.add_argument("--round-trip-cost", type=float, default=.35, help="Percent including slippage")
     parser.add_argument("--dp-fee", type=float, default=20)
     args = parser.parse_args()
-    if args.source != "nse" and (args.rules != "baseline" or args.regime_gate or args.backtest_sessions or args.corporate_actions or args.sector_floor is not None):
+    if args.source != "nse" and (args.rules != "baseline" or args.regime_gate or args.risk_off_only or args.backtest_sessions or args.corporate_actions or args.sector_floor is not None):
         parser.error("Experimental rules, regime gating, adjustments and backtests require NSE data")
     if args.sector_floor is not None and not math.isfinite(args.sector_floor):
         parser.error("--sector-floor must be finite")

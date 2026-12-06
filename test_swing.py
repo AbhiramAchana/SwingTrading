@@ -62,6 +62,17 @@ class SwingDeskTests(unittest.TestCase):
         self.assertEqual(strategy.applicable_flags([future,undated],"2026-12-04",historical=True), [future])
         self.assertEqual(strategy.applicable_flags([future,undated],"2026-12-04"), [future,undated])
 
+    def test_single_exit_trail_arms_then_covers_costs_at_stop(self):
+        signal = {"ticker":"TEST","industry":"Example","trigger":100,
+                  "atr":5,"stop":95,"resistance":None}
+        days = [session("2026-12-01",bar(100,101,99,100)),
+                session("2026-12-02",bar(100,107,99,106.5)),
+                session("2026-12-03",bar(103,104,100,101,prior=106.5))]
+        result = backtest.simulate(days, {"2026-12-01":[signal]}, mode="single-trail", rate=.0035, dp=20)
+        self.assertEqual(result["closed_trades"], 1)
+        self.assertEqual(result["trades"][0]["reason"], "stop")
+        self.assertAlmostEqual(result["trades"][0]["pnl"], 0)
+
     def test_official_marks_use_the_current_price_basis_only(self):
         days = [session("2026-12-01", bar(100, 104, 99, 103)),
                 session("2026-12-02", bar(52, 54, 51, 53, prior=51.5)),

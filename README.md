@@ -53,13 +53,21 @@ experiments. Use `python refresh_dev.py` for the local dev dashboard.
   include `known_on`, the first session when the flag was verifiably known
   by the scan cutoff. A flag cannot affect a session before that date.
 - `python refresh_dev.py --backtest-sessions 24` runs both exit variants.
-  V0 fixed exits close at the full-position T2 or session 10, subject to stops.
-  The hybrid tests half at T1 and a next-open EMA exit after a closing signal.
+  Fixed exits close at the full-position T2 or session 10, subject to stops.
+  The hybrid sells half at T1 and moves the remainder's stop to cover modeled
+  entry costs and the flat sell charge. Its EMA signal exits at the next open.
+  Single-exit trailing arms at +1.25R, uses a cost-adjusted stop and the same
+  EMA exit, and closes the whole position at T2 if reached first. It times out
+  after 10 sessions if unarmed and 20 sessions if armed. Stop changes based
+  on an intraday high apply to later sessions in the daily-bar model.
   Next-session signals expire if unfilled; gaps, stop-first ordering,
   cash limits, and per-sell flat costs are modeled. Open positions are
   marked to market and excluded from closed-trade expectancy.
-- To compare V0–V4 over fixed windows run, for example,
-  `python research.py --window 2026-12-04:24`. Repeat `--window` for
+- To compare baseline, Risk-off blocking, nonnegative industry relative
+  strength, and their combined Stage-2/tight-entry variant, run
+  `python research.py --history-dir cache/nse --window 2026-12-04:20`.
+  Each variant runs all three exits on the same dates. The Risk-off-only gate
+  also blocks unknown regimes and keeps full Choppy sizing. Repeat `--window` for
   disjoint evaluation periods. For longer runs, supply a verified normalized
   version-2 NSE session archive via `--history-dir`. For example,
   `python archive_nse.py 2023-01-01 2026-12-04` reads public legacy and UDiFF

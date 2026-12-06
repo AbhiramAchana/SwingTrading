@@ -71,7 +71,7 @@ def simulate(sessions, signals, mode="fixed", starting_cash=100_000, rate=.0035,
                 "fill":fill,"stop":signal["stop"],"shares":shares,"initial_shares":shares,"cost":cost,"proceeds":0,
                 "initial_risk": shares*stop_cost+dp,"last":fill,
                 "t1":min(fill+1.5*risk,resistance) if resistance else fill+1.5*risk,
-                "t2":fill+2.5*risk,"partial":False,"exit_next":False,
+                "t2":fill+2.5*risk,"partial":False,"trail_armed":False,"exit_next":False,
                 "regime":signal.get("regime","Unknown")}
         for symbol, position in list(positions.items()):
             bar = prices.get(symbol)
@@ -96,10 +96,17 @@ def simulate(sessions, signals, mode="fixed", starting_cash=100_000, rate=.0035,
             elif mode == "hybrid" and not position["partial"] and high >= position["t1"] and position["shares"] >= 2:
                 close_part(position, position["t1"], position["shares"]//2)
                 position["partial"] = True
-                position["stop"] = position["fill"] * (1+rate)
-            if price is None and age >= (10 if mode == "fixed" else 20):
+                remaining = position["shares"]
+                position["stop"] = (position["fill"]*(1+rate/2)+dp/remaining)/(1-rate/2)
+            elif mode == "single-trail":
+                if high >= position["t2"]:
+                    price, reason = position["t2"], "T2"
+                elif not position["trail_armed"] and high >= position["fill"]+1.25*(position["fill"]-stop):
+                    position["trail_armed"] = True
+                    position["stop"] = (position["cost"]+dp)/(position["shares"]*(1-rate/2))
+            if price is None and age >= (20 if mode == "hybrid" or position["trail_armed"] else 10):
                 price, reason = close, "time"
-            if price is None and mode == "hybrid" and position["partial"] and len(histories[symbol]) >= 10 and close < ema(histories[symbol][-30:],10):
+            if price is None and (position["partial"] or position["trail_armed"]) and len(histories[symbol]) >= 10 and close < ema(histories[symbol][-30:],10):
                 position["exit_next"] = True
             if price is not None:
                 close_part(position, price, position["shares"])
