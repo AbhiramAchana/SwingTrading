@@ -122,5 +122,19 @@ function journalCsv(rows) {
   return [fields.join(','),...rows.map(row=>fields.map(key=>quote(row[key])).join(','))].join('\r\n')+'\r\n';
 }
 
-if (typeof module !== 'undefined') module.exports = {chartEma, normalizeJournal, journalCsv};
+function closePaperShares(position, shares, exit, date, symbol) {
+  if (!position.confirmed || !Number.isSafeInteger(shares) || shares < 1 || shares > position.shares ||
+      !Number.isFinite(exit) || exit <= 0) throw new Error('Use whole shares within the open quantity and a positive exit price.');
+  const {entry,stop,rate,dp,setup,regime}=position;
+  const pnl=shares*(exit-entry-(entry+exit)*rate/2)-dp;
+  const initialRisk=shares*(entry-stop+(entry+stop)*rate/2)+dp;
+  const remaining=position.shares-shares;
+  return {
+    position:remaining?{...position,shares:remaining,risk:remaining*(entry-stop+(entry+stop)*rate/2)+dp}:null,
+    fill:{date,symbol,mode:'delivery',shares,entry,exit,stop,pnl,r:pnl/initialRisk,
+      plannedEntry:entry,setup,regime}
+  };
+}
+
+if (typeof module !== 'undefined') module.exports = {chartEma, normalizeJournal, journalCsv, closePaperShares};
 

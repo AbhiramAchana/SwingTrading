@@ -122,7 +122,7 @@ footer{margin-top:24px;padding-top:10px;border-top:1px solid var(--border);color
 <div class="controls"><a id="company" href="https://www.screener.in/" target="_blank" rel="noopener">Open Screener.in</a></div>
 </div><section class="panel" aria-labelledby="paper-book-title">
 <h2 id="paper-book-title">Tracked paper positions</h2>
-<p id="heat"></p>
+<p id="heat"></p><p id="book-marks"></p>
 <ul id="paper-book"></ul>
 <p id="book-status" role="status"></p>
 </section></section>
@@ -596,7 +596,21 @@ function journalCsv(rows) {
   return [fields.join(','),...rows.map(row=>fields.map(key=>quote(row[key])).join(','))].join('\r\n')+'\r\n';
 }
 
-if (typeof module !== 'undefined') module.exports = {chartEma, normalizeJournal, journalCsv};
+function closePaperShares(position, shares, exit, date, symbol) {
+  if (!position.confirmed || !Number.isSafeInteger(shares) || shares < 1 || shares > position.shares ||
+      !Number.isFinite(exit) || exit <= 0) throw new Error('Use whole shares within the open quantity and a positive exit price.');
+  const {entry,stop,rate,dp,setup,regime}=position;
+  const pnl=shares*(exit-entry-(entry+exit)*rate/2)-dp;
+  const initialRisk=shares*(entry-stop+(entry+stop)*rate/2)+dp;
+  const remaining=position.shares-shares;
+  return {
+    position:remaining?{...position,shares:remaining,risk:remaining*(entry-stop+(entry+stop)*rate/2)+dp}:null,
+    fill:{date,symbol,mode:'delivery',shares,entry,exit,stop,pnl,r:pnl/initialRisk,
+      plannedEntry:entry,setup,regime}
+  };
+}
+
+if (typeof module !== 'undefined') module.exports = {chartEma, normalizeJournal, journalCsv, closePaperShares};
 
 
 </script>
@@ -638,9 +652,13 @@ let page = 0;
 const num = value => value == null ? '—' : value.toFixed(2);
 let selected;
 let eligible = false;
+const paperStorage='swing-desk-paper-account-v1';
 let tracked = {};
+let journal=[];
+let savedPaper;
+try{savedPaper=JSON.parse(localStorage.getItem(paperStorage));}catch{}
 try {
-  const saved=JSON.parse(localStorage.getItem("swing-desk-dev-tracked") || "{}");
+  const saved=savedPaper?.tracked ?? JSON.parse(localStorage.getItem("swing-desk-dev-tracked") || "{}");
   tracked=Object.fromEntries(Object.entries(saved||{}).filter(([,row])=>
     row && Number.isFinite(row.risk) && row.risk>=0 && Number.isSafeInteger(row.shares) && row.shares>0));
 } catch {}
@@ -653,6 +671,10 @@ function heat() {
   const sectors={};
   positions.forEach(row=>{if(row.industry) sectors[row.industry]=(sectors[row.industry]||0)+1;});
   const breached = Object.entries(sectors).filter(([,count])=>count>2).map(([name])=>name);
+  const marked=positions.filter(row=>row.confirmed && Number.isFinite(row.mark));
+  const openNet=marked.reduce((sum,row)=>sum+row.shares*(row.mark-row.entry-(row.mark+row.entry)*row.rate/2)-row.dp,0);
+  el('book-marks').textContent=marked.length+' of '+positions.filter(row=>row.confirmed).length+
+    ' open paper positions marked manually'+(marked.length?' · Estimated unrealized net '+money(openNet):'');
   el('heat').textContent=positions.length+' tracked simulations · '+money(total)+' total modeled stop risk'+(capital>0?' ('+pct(total/capital)+' of account)':'')+(total>capital*.03 || breached.length || positions.length>6?' · Heat limit exceeded':'')+(breached.length?' · Concentration: '+breached.join(', '):'');
   const book=el('paper-book');
   book.replaceChildren(...Object.entries(tracked).map(([ticker, row])=>{
@@ -664,12 +686,16 @@ function heat() {
       ' · T1 '+money(row.target)+' · T2 '+money(row.target2);
     const mark=current && row.entry!=null && data.session>row.date?
       ' · Current scan close '+money(current.close)+' on '+data.session:'';
-    summary.textContent=ticker+' · '+row.shares+' shares · Modeled stop risk '+money(row.risk)+levels+mark;
+    const paperState=row.confirmed?' · Paper entry confirmed '+row.confirmedDate:'';
+    const manualMark=row.mark==null?'':' · Manual mark '+money(row.mark)+' on '+row.markDate;
+    summary.textContent=ticker+' · '+row.shares+' shares · Modeled stop risk '+money(row.risk)+levels+paperState+manualMark+mark;
     const remove=document.createElement('button');
     remove.type='button';
     remove.textContent='Remove '+ticker;
     remove.onclick=()=>{delete tracked[ticker];saveTracked();};
-    item.append(summary,remove);
+    item.append(summary);
+    if (!row.confirmed) item.append(remove);
+    if (row.entry!=null && row.rate!=null) item.append(paperControls(ticker,row));
     if(current){
       const open=document.createElement('button');
       open.type='button';
@@ -680,6 +706,57 @@ function heat() {
     return item;
   }));
   book.hidden=!positions.length;
+}
+function paperControls(ticker,row) {
+  if (!row.confirmed) {
+    const confirm=document.createElement('button');
+    confirm.type='button';
+    confirm.textContent='Confirm paper entry for '+ticker;
+    confirm.onclick=()=>{tracked[ticker]={...row,confirmed:true,confirmedDate:istDate()};saveTracked();};
+    return confirm;
+  }
+  const details=document.createElement('details');
+  const summary=document.createElement('summary');
+  summary.textContent='Update paper position';
+  const form=document.createElement('form');
+  form.className='controls';
+  form.innerHTML='<label>Action <select><option value="mark">Update mark</option><option value="close">Record exit fill</option></select></label>'+
+    '<label>Price ₹ <input type="number" min=".01" step=".01" required></label>'+
+    '<label hidden>Shares to exit <input type="number" min="1" step="1" disabled></label><button type="submit">Save update</button>';
+  const [action,price,shares]=form.querySelectorAll('select,input');
+  shares.max=shares.value=row.shares;
+  price.value=row.mark??'';
+  action.onchange=()=>{
+    shares.disabled=shares.parentElement.hidden=action.value!=='close';
+    shares.required=!shares.disabled;
+  };
+  form.onsubmit=event=>{
+    event.preventDefault();
+    const value=price.valueAsNumber;
+    try{
+      if(!Number.isFinite(value)||value<=0) throw new Error('Use a positive price.');
+      const date=istDate();
+      if(action.value==='mark'){
+        tracked[ticker]={...row,mark:value,markDate:date};
+      }else{
+        if(journal.length>=5000) throw new Error('The journal holds up to 5,000 fills.');
+        const result=closePaperShares(row,shares.valueAsNumber,value,date,ticker);
+        if(result.position) tracked[ticker]=result.position;
+        else delete tracked[ticker];
+        journal.push(result.fill);
+        displayJournal();
+      }
+      saveTracked();
+    }catch(error){el('book-status').textContent=error.message;}
+  };
+  details.append(summary,form);
+  return details;
+}
+function istDate(){
+  return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Kolkata'}).format(new Date());
+}
+function persistPaper(){
+  localStorage.setItem(paperStorage,JSON.stringify({tracked,journal}));
 }
 function size() {
   heat();
@@ -704,7 +781,7 @@ function size() {
   el('exit-detail').textContent = mode==='fixed' ? 'Fixed exit: close the full position at T2, invalidation, or session 10. T1 is a checkpoint.' : 'Hybrid exit: partial at T1, then trail the remainder using a daily close below the 10-day EMA, with a session-20 cap.';
   el('track').disabled=true;
   el('track').textContent='Track simulated position';
-  el('untrack').disabled=!tracked[r.ticker];
+  el('untrack').disabled=!tracked[r.ticker]||Boolean(tracked[r.ticker].confirmed);
   eligible=false;
   if(reason){el('pnl').textContent='Sizing unavailable. '+reason; return;}
   const lossPerShare = loss + (entry+r.stop)*rate/2;
@@ -713,21 +790,21 @@ function size() {
   const pnl=(target, quantity)=>quantity*(target-entry-(entry+target)*rate/2)-(quantity?dp:0);
   el('pnl').textContent = shares+' shares · T1 '+money(t1)+' · T2 '+money(t2)+' · '+num(rr)+'R gross at T1 · Net all-out T1 '+money(pnl(t1,shares))+' · Net all-out T2 '+money(pnl(t2,shares))+(mode==='hybrid' && shares>=2?' · Net half T1 / half T2 '+money(pnl(t1,Math.floor(shares/2))+pnl(t2,Math.ceil(shares/2))):'')+' · Modeled stop loss '+money(stopRisk)+'. Gaps may increase the loss.';
   const others=Object.entries(tracked).filter(([ticker])=>ticker!==r.ticker).map(([,value])=>value);
-  if(shares && others.length<(r.slots || 6) && others.filter(row=>r.industry && row.industry===r.industry).length<2 && others.reduce((sum,row)=>sum+row.risk,0)+stopRisk<=capital*.03){
-    eligible={risk:stopRisk,shares,industry:r.industry,date:data.session,entry,stop:r.stop,target:t1,target2:t2};
+  if(!tracked[r.ticker]?.confirmed && shares && others.length<(r.slots || 6) && others.filter(row=>r.industry && row.industry===r.industry).length<2 && others.reduce((sum,row)=>sum+row.risk,0)+stopRisk<=capital*.03){
+    eligible={risk:stopRisk,shares,industry:r.industry,date:data.session,entry,stop:r.stop,target:t1,target2:t2,rate,dp,setup:r.setup,regime:r.regime};
     el('track').textContent=tracked[r.ticker]?'Update tracked simulation':'Track simulated position';
     el('track').disabled=false;
   }
 }
 function saveTracked() {
   try{
-    localStorage.setItem("swing-desk-dev-tracked",JSON.stringify(tracked));
+    persistPaper();
     el('book-status').textContent='';
   }catch{el('book-status').textContent='Paper position changes are available for this page only.';}
   size();
 }
 el('track').onclick=()=>{if(selected && eligible){tracked[selected.ticker]=eligible;saveTracked();}};
-el('untrack').onclick=()=>{if(selected){delete tracked[selected.ticker];saveTracked();}};
+el('untrack').onclick=()=>{if(selected && !tracked[selected.ticker]?.confirmed){delete tracked[selected.ticker];saveTracked();}};
 function planChartLevels(trigger, stop, target, target2, chase) {
   return [{label:'Trigger',value:trigger,color:'#86d3ff'},{label:'Max chase',value:chase,color:'#ffc678'},{label:'Stop',value:stop,color:'#ff9a94'},
     {label:'T1',value:target,color:'#87e8c1'},{label:'T2',value:target2,color:'#b3e485'}];
@@ -1184,14 +1261,13 @@ setInterval(()=>{
   if(el('focus-refresh').checked && !document.hidden && !el('intraday').hidden) refreshFocus();
 },60_000);
 
-let journal=[];
 try{
-  const saved=JSON.parse(localStorage.getItem('swing-desk-paper-journal') || '[]');
+  const saved=savedPaper?.journal ?? JSON.parse(localStorage.getItem('swing-desk-paper-journal') || '[]');
   journal=normalizeJournal(saved);
 }catch{}
 function saveJournal(message) {
   try{
-    localStorage.setItem('swing-desk-paper-journal',JSON.stringify(journal));
+    persistPaper();
     el('journal-status').textContent=message;
   }catch{el('journal-status').textContent='Journal changed for this page only. Browser storage is unavailable.';}
   displayJournal();
@@ -1236,7 +1312,7 @@ el('journal-form').addEventListener('submit',event=>{
   const plannedEntry=el('journal-planned-entry').valueAsNumber || null;
   const plannedExit=el('journal-planned-exit').valueAsNumber || null;
   if(journal.length>=5000){el('journal-status').textContent='The journal holds up to 5,000 fills.';return;}
-  const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Kolkata'}).format(new Date());
+  const date=istDate();
   const matchingPlan=selected?.ticker===symbol?selected:null;
   const modeledPnl=plannedEntry>stop && plannedExit!=null?
     (plannedExit-plannedEntry)*shares-cashFee(plannedEntry*shares,'buy',mode,dp,0)-

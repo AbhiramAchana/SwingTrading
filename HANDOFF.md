@@ -15,6 +15,12 @@ The feature branch contains the refreshed Vercel snapshot. It has not been pushe
 - Event blackout CSVs now honor known_on. Event-blocked historical runs require that field on every row. This avoids using events announced after the historical scan.
 - NSE loader: legacy CSV-in-ZIP before July 8, 2024, UDiFF afterward. Resumable explicit date-range archive command. Real reports validated on Jan 3, 2023 and both sides of July 2024 transition.
 
+## December 6 development checkpoint
+
+The Trade plan paper book now confirms a proposed entry, saves a manual price mark, shows unrealized net P&L for the marked positions, and records partial and final exit fills in the journal. Open quantity and stop risk shrink after a partial exit. Exit estimates use the position's saved round-trip cost rate and flat sell charge. Positions and journal changes persist together under a single browser storage key with fallback to both older keys. Existing sizing-only records can be refreshed from a current plan before confirming an entry. Broker integration, settlement accounting, full cross-device backup and live marks remain open.
+
+Browser verified confirm, mark, partial exit, final exit, and journal persistence after reload. All 7 Python and 16 Node tests passed. Replay evidence below was carried forward as delivered; the market snapshot remains December 4.
+
 ## Evidence
 
 Current-roster simulation, with survivorship bias. Starting capital Rs 100,000, modeled 0.35% round-trip costs and Rs 20 DP per sell. Nifty 50 return is price-only. The execution window is 2026-04-30 through 2026-12-04, with both curves normalized at the April 29 close.
@@ -40,5 +46,5 @@ Checks: 7 Python tests and 15 Node tests passed. Generated script syntax and git
 
 1. Confirm contiguous NSE sessions against an exchange calendar or use a supplied complete EOD archive, dated Nifty 500 rosters, and verified point-in-time corporate actions and surveillance/events. Run baseline and Stage-2 with frozen parameters over separate windows, account for realistic fees, avoid survivorship and look-ahead bias.
 2. Connect an explicitly chosen and authorized read-only Indian broker feed. Import licensed multi-year five-minute history so Focus and carry can be validated before alerts or live use. Confirm delayed-vs-live status and deduplication. No broker selection or credentials were supplied for this iteration. Existing Yahoo data and the NSE EOD scheduler remain separate from a live broker service.
-3. Finish automated event refresh, remote EOD publication, authenticated cross-device journal, paper book lifecycle including confirmed fills, partial exits and a mark for every holding, cash settlement, drawdown controls and prefilled reviewable order tickets. Leave real order submission under the account holder's control.
+3. Finish automated event refresh, remote EOD publication, authenticated cross-device journal, paper book integration with an authorized quote source and reconciled marks for every holding, cash settlement, drawdown controls and prefilled reviewable order tickets. Leave real order submission under the account holder's control.
 4. Keep generated snapshots and extracted data out of Git except deliberately refreshed public/index.html. Update this file with checks and results before a context or usage boundary.

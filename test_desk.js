@@ -18,3 +18,15 @@ test('journal roundtrips legacy fills and preserves modeled execution fields',()
 test('journal CSV neutralizes formula-like strings and escapes quotes',()=>{
   assert.match(journalCsv([{...fill,adherence:'=2+2',setup:'A, "B"'}]),/"'=2\+2","A, ""B"""/);
 });
+
+test('paper exits keep residual stop risk and journal the realized fill',()=>{
+  const {closePaperShares}=require('./desk.js');
+  const position={confirmed:true,shares:10,entry:100,stop:90,rate:0,dp:20,target:120};
+  const partial=closePaperShares(position,4,120,'2026-12-06','TEST');
+  assert.equal(partial.position.shares,6);
+  assert.equal(partial.position.risk,80);
+  assert.equal(partial.fill.pnl,60);
+  assert.equal(partial.fill.r,1);
+  assert.equal(closePaperShares(partial.position,6,110,'2026-12-06','TEST').position,null);
+  assert.throws(()=>closePaperShares(partial.position,7,110,'2026-12-06','TEST'),/open quantity/);
+});
