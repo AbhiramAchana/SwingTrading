@@ -22,7 +22,7 @@ python scan.py --constituents "C:\path\to\ind_nifty500list.csv"
 
 ## Publish a phone snapshot
 
-Sign in to the Vercel CLI, then run `Refresh phone site.cmd`. The script rebuilds and deploys the static snapshot. It requires Node.js/npm. Vercel receives the generated dashboard only. The scanner, API credentials, and market-data cache stay local. Position sizing runs in the browser.
+Sign in to the Vercel CLI, then run `Refresh phone site.cmd`. The script rebuilds and deploys the static snapshot. It requires Node.js/npm. Vercel receives the generated dashboard, the intraday API, and its deployment configuration. The scanner, API credentials, and market-data cache stay local. Position sizing runs in the browser.
 
 Swing Desk is for research. Targets and P&L are scenarios, and the app does not submit orders.
 
@@ -49,7 +49,9 @@ experiments. Use `python refresh_dev.py` for the local dev dashboard.
   T2T, and circuit. Use the effective date and end date for active surveillance
   flags. For earnings and ex-date, the warning window is 10 calendar days.
   `--block-flagged` enables a hard exclusion on matching flags. Missing feeds
-  are indicated in the dashboard. Use only point-in-time flags for a replay.
+  are indicated in the dashboard. For replays with blocking, each row must
+  include `known_on`, the first session when the flag was verifiably known
+  by the scan cutoff. A flag cannot affect a session before that date.
 - `python refresh_dev.py --backtest-sessions 24` runs both exit variants.
   V0 fixed exits close at the full-position T2 or session 10, subject to stops.
   The hybrid tests half at T1 and a next-open EMA exit after a closing signal.
@@ -59,9 +61,15 @@ experiments. Use `python refresh_dev.py` for the local dev dashboard.
 - To compare V0–V4 over fixed windows run, for example,
   `python research.py --window 2026-12-04:24`. Repeat `--window` for
   disjoint evaluation periods. For longer runs, supply a verified normalized
-  version-2 NSE session archive via `--history-dir`; the public UDiFF loader
-  does not backfill older legacy formats. Use `--roster-dir` for official dated roster CSVs named by effective
-  date (YYYY-MM-DD.csv). Current-constituent runs remain survivorship-biased.
+  version-2 NSE session archive via `--history-dir`. For example,
+  `python archive_nse.py 2023-01-01 2026-12-04` reads public legacy and UDiFF
+  cash bhavcopies and index files into `cache/nse`. Check reported failures
+  and verify coverage against the exchange calendar before research. The
+  scanner rejects gaps longer than a week within the required date window.
+  Use `--roster-dir` for official dated roster CSVs named by effective date
+  (YYYY-MM-DD.csv). Current-constituent runs remain survivorship-biased.
+  Replay reports use the prior close as the shared portfolio/benchmark start,
+  and report realized trade P&L and open marks separately.
 - For a local daily refresh, run `Schedule dev refresh.ps1 -Register` in
   PowerShell. It registers a Windows task at 17:30 IST, keeps the old report
   if the current session is not available, and never pushes or deploys.
@@ -122,7 +130,7 @@ commits, create a deploy hook for `main` in the linked Vercel project and set
 it as a GitHub Actions secret named `VERCEL_DEPLOY_HOOK`. The workflow will
 call it after a successful current-session refresh. The hook stays in
 GitHub secrets. Deploy the repository root to include the intraday API.
-The older snapshot-only Vercel launcher remains suitable for static reports.
+The manual Windows launcher stages the dashboard and intraday API together.
 
 ## Focus watchlist and research
 
@@ -161,3 +169,33 @@ The output compares both exit modes, cash and portfolio risk constraints,
 closed-trade expectancy, and realized drawdown. Open positions are held at
 cost in that curve. Historical archive validation and a mark-to-market curve
 require complete point-in-time market and membership data.
+
+
+### Paper account checks
+
+Trade plan shows available paper cash, open stop risk, and drawdown for confirmed
+paper positions. Paper exit proceeds are held until explicitly marked settled in
+the journal. With incomplete manual marks, drawdown uses realized P&L. At 4%
+drawdown, new paper risk is halved. At 8%, new paper entries pause, while exits
+are available. The order ticket is a review of the NSE cash delivery scenario.
+
+Export the paper account JSON from Intraday lab to move both positions and
+journal to another device. Restoring that backup replaces both. This is a manual
+transfer. Live prices and broker settlement are separate integrations.
+
+For exact offline archive checks, supply `--session-calendar path/to/calendar.csv`
+along with `--history-dir`. Use one sorted `session` column with verified NSE
+session dates covering the replay and indicator warm-up through the cutoff.
+
+
+Scheduled refresh can import private, verified HTTPS CSV feeds through GitHub
+Actions secrets `NSE_VERIFIED_EVENT_CSV_URL` and `NSE_VERIFIED_ACTION_CSV_URL`.
+The event feed must include point-in-time `known_on` information for replay
+blocking. Configured download or validation failures leave the prior snapshot
+in place. Restrict the event source to information that may appear in a public
+snapshot. Leave the configuration blank if no verified feed is available.
+
+The paper book uses a newer compatible NSE daily close when available, including
+for Nifty 500 holdings that dropped out of the shortlist. The price basis
+must reach the entry or the last manually reconciled mark. The book shows the
+price date and source. A manual mark can cover holdings outside that daily feed.

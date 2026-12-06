@@ -1,7 +1,12 @@
+import datetime as dt
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
 import backtest
 import nse
+import strategy
 
 
 def bar(opening, high, low, close, prior=100, isin="TEST"):
@@ -36,6 +41,51 @@ class SwingDeskTests(unittest.TestCase):
         result = backtest.simulate(days, {"2026-12-01":[signal]}, rate=0, dp=0)
         self.assertEqual(result["trades"][0]["reason"], "gap stop")
         self.assertAlmostEqual(result["trades"][0]["r"], -1.8)
+
+    def test_partial_sale_is_realized_and_residual_position_marked(self):
+        signal = {"ticker":"TEST","industry":"Example","trigger":100,
+                  "atr":5,"stop":95,"resistance":None}
+        days = [session("2026-12-01",bar(100,101,99,100)),
+                session("2026-12-02",bar(100,109,98,108))]
+        days[0][1]["index"] = [105, 95, 100]
+        days[1][1]["index"] = [107, 96, 105]
+        result = backtest.simulate(days, {"2026-12-01":[signal]}, mode="hybrid", rate=0, dp=0)
+        self.assertEqual(result["closed_trades"], 0)
+        self.assertEqual(result["realized_pnl"], 375)
+        self.assertEqual(result["open_mtm"], 400)
+        self.assertAlmostEqual(result["benchmark_return"], .05)
+
+    def test_event_blackout_only_uses_information_available_on_the_session(self):
+        future = {"type":"earnings","date":"2026-12-09","known_on":"2026-12-04"}
+        undated = {"type":"earnings","date":"2026-12-09"}
+        self.assertEqual(strategy.applicable_flags([future,undated],"2026-12-01",historical=True), [])
+        self.assertEqual(strategy.applicable_flags([future,undated],"2026-12-04",historical=True), [future])
+        self.assertEqual(strategy.applicable_flags([future,undated],"2026-12-04"), [future,undated])
+
+    def test_official_marks_use_the_current_price_basis_only(self):
+        days = [session("2026-12-01", bar(100, 104, 99, 103)),
+                session("2026-12-02", bar(52, 54, 51, 53, prior=51.5)),
+                session("2026-12-03", bar(53, 55, 52, 54, prior=53))]
+        self.assertEqual(nse.closing_marks(days, ["TEST", "MISSING"]),
+                         {"TEST": [54, "2026-12-02"]})
+
+    def test_session_calendar_detects_a_missing_day_inside_a_week(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            calendar = root / "calendar.csv"
+            calendar.write_text("session\n2026-11-30\n2026-12-01\n", encoding="utf-8")
+            (root / "2026-12-01.json").write_text("{}", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "lacks 1 scheduled sessions: 2026-11-30"):
+                nse.read_history(dt.date(2026,12,1), root, 2, calendar)
+
+    def test_offline_history_refuses_disconnected_market_periods(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            encoded = json.dumps({"version":2,"securities":{"TEST":[1]},"indices":{"nifty 50":1}})
+            for day in ("2026-11-02", "2026-12-01"):
+                (root / f"{day}.json").write_text(encoded, encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "has a gap"):
+                nse.read_history(dt.date(2026,12,1), root, 2)
 
     def test_verified_split_rebases_ohlcv_and_unverified_split_is_excluded(self):
         days = [session("2026-12-01",bar(100,102,98,100)),

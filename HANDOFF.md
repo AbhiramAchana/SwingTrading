@@ -1,0 +1,64 @@
+# Swing Desk readiness handoff
+
+Branch: feature/desk-readiness, based on d25b8a1 (PR #2 on main).
+Work only in the Desktop SwingTrading checkout. Preview: http://127.0.0.1:8904/.
+The feature branch contains the refreshed Vercel snapshot. It has not been pushed or deployed.
+
+## Implemented
+
+- Swing scan: wrapping navigation, card view through 1150 px, sortable Close and T1 R:R headers, industry relative strength sort and filter, visible industry names and relative performance.
+- Trade plan: 60 completed NSE session candles, volume, EMA20/50, trigger, chase, stop, T1 and T2.
+- Focus watchlist: collapsible five-minute candles, volume, VWAP, same-time relative volume and levels from completed bars. Earlier single-stock ORB is labeled a legacy sandbox.
+- Paper book: Trade plan lists saved paper positions, original planned levels, and aggregate open stop risk. Existing sizing-only records survive. Positions can be removed even after the ticker falls out of the scan. Browser verified add, reload, and remove.
+- Journal: compatible with existing browser fills. JSON backup/restore and CSV export, date, modeled/actual prices and net results, setup, regime, adherence and aggregate execution drag. Still browser-local. Browser verified modeled vs actual calculations and persistence after reload.
+- Replay: matched-date Nifty 50 price benchmark, realized P&L including partial sales, open mark-to-market, exact window and roster caveat. JSON-only research avoids overwriting the desk preview. Stage-2 requires Close > EMA20 > EMA50 > rising SMA200, 52-week proximity and positive 20/60-day relative performance in the leadership variant.
+- Event blackout CSVs now honor known_on. Event-blocked historical runs require that field on every row. This avoids using events announced after the historical scan.
+- NSE loader: legacy CSV-in-ZIP before July 8, 2024, UDiFF afterward. Resumable explicit date-range archive command. Real reports validated on Jan 3, 2023 and both sides of July 2024 transition.
+
+## December 6 development checkpoint
+
+The Trade plan paper book now confirms a proposed entry, saves a manual price mark, shows unrealized net P&L for the marked positions, and records partial and final exit fills in the journal. Open quantity and stop risk shrink after a partial exit. Exit estimates use the position's saved round-trip cost rate and flat sell charge. Positions and journal changes persist together under a single browser storage key with fallback to both older keys. Existing sizing-only records can be refreshed from a current plan before confirming an entry. Broker integration, settlement accounting, full cross-device backup and live marks remain open.
+
+Browser verified confirm, mark, partial exit, final exit, and journal persistence after reload. All 7 Python and 16 Node tests passed. Replay evidence below was carried forward as delivered; the market snapshot remains December 4.
+
+## Handoff follow-through
+
+- Paper account JSON transfers positions plus journal and settlement state. Legacy journal backups remain supported when they cannot overwrite an active settlement ledger. This is manual transfer.
+- Paper sizing uses remaining cash after confirmed entries and unsettled exits. Sale proceeds are released by a manual settlement confirmation. Drawdown against the realized equity peak halves new paper risk at 4% and pauses it at 8%. It uses realized P&L alone while any open mark is missing. The paper ticket exposes quantity, entry and chase levels, stop and targets.
+- Scan and research can validate every offline session against a supplied sorted exchange calendar that covers the requested cutoff and warm-up. Added tests for a missing session inside a trading week.
+- The manual Vercel launcher stages its API and config with the snapshot. The GitHub workflow calls its optional deploy hook only after a snapshot change is pushed. Both remote paths still require the authorized Vercel project and deployment access for external verification.
+- Broker live quotes, automatic exchange settlement, live event refresh, and authenticated syncing remain unconfigured. A verified complete archive, dated rosters and event feeds, a licensed five-minute dataset, and an authorized broker/account are required to verify those workflows. No additional performance evidence was generated.
+
+## Evidence
+
+Current-roster simulation, with survivorship bias. Starting capital Rs 100,000, modeled 0.35% round-trip costs and Rs 20 DP per sell. Nifty 50 return is price-only. The execution window is 2026-04-30 through 2026-12-04, with both curves normalized at the April 29 close.
+
+| Variant | Exit | Closed | Return | Expectancy | PF | Max DD |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Baseline | Fixed | 103 | -1.45% | -0.024R | 0.94 | 7.65% |
+| Baseline | Hybrid | 68 | -5.22% | -0.174R | 0.71 | 8.17% |
+| Tight with nonnegative industry RS | Fixed | 73 | -0.90% | +0.012R | 0.96 | 3.48% |
+| Tight with nonnegative industry RS | Hybrid | 61 | -2.87% | -0.059R | 0.85 | 7.32% |
+
+Nifty 50 price return was +6.29%. The separate 20-session Stage-2 + industry run had zero closed trades. No change to the active model was justified. Local ignored data: dev-preview/baseline-150.json, tight-sector-150.json, stage2-sector-20.json, and baseline-sector-20.json (baseline without sector floor). Dashboard preview is generated from baseline-150.json.
+
+The attempted 2021-01-01 through 2026-12-04 archive populated 551 local cash/index sessions, but had 1,403 HTTP failures, mostly 403. Some older segments are populated. Large gaps must be resolved before using this archive for a multi-year replay. Existing verified 150-session replay predates that download. Do not silently interpret 403 as an exchange holiday or stitch disconnected windows.
+
+Browser verified header sorting, Plan ready navigation, a 60-candle daily chart with all five levels, the replay date/benchmark and zero horizontal overflow at requested 1440, 1024, 847 and 375 px widths in the local app. Five-minute chart needs a focus session after Dec 4 for real market verification.
+
+An older survivorship-biased window (2021-11-11 to 2022-06-17) screened 371 of the current 500 members at the end. Nifty 50 returned -15.12%. Baseline fixed lost 13.84% (79 trades, -0.406R, 0.31 PF). Tight plus industry fixed lost 11.40% (48 trades, -0.523R, 0.32 PF). Hybrid lost 14.50% and 12.29%, respectively. The 18-session Stage-2 trial in 2022 closed one stopped trade. Older outputs are in dev-preview as baseline-2022-150.json, tight-2022-150.json, and stage2-2022-18.json.
+
+Checks: 7 Python tests and 15 Node tests passed. Generated script syntax and git diff whitespace checks passed.
+
+## Final local verification
+
+- The preview now includes 495 Dec 4 NSE closing marks. The paper book accepts a newer mark only across a continuous compatible price basis. It keeps manual marks otherwise. No change was made to strategy thresholds or historical returns.
+- Scheduled publishing accepts optional verified HTTPS event and corporate-action feeds. Downloads and schema validation fail the scheduled build before it publishes. No event or corporate-action source has been configured in this environment.
+- 9 Python tests and 19 Node tests passed. Generated dashboard JavaScript parsed and the local preview returned HTTP 200. The network-dependent scan could not resolve the roster host, so the preview uses the existing Dec 4 scan payload plus verified marks from the local cash archive. The hosted workflow still needs a real GitHub run.
+
+## External dependencies
+
+1. Confirm contiguous NSE sessions against an exchange calendar or use a supplied complete EOD archive, dated Nifty 500 rosters, and verified point-in-time corporate actions and surveillance/events. Run baseline and Stage-2 with frozen parameters over separate windows, account for realistic fees, avoid survivorship and look-ahead bias.
+2. Connect an explicitly chosen and authorized read-only Indian broker feed. Import licensed multi-year five-minute history so Focus and carry can be validated before alerts or live use. Confirm delayed-vs-live status and deduplication. No broker selection or credentials were supplied for this iteration. Existing Yahoo data and the NSE EOD scheduler remain separate from a live broker service.
+3. Verify remote EOD publication with deployment access. Configure verified NSE feeds. Authenticated cross-device sync, live quotes, and broker-reconciled settlement need their respective authorized services. Leave real order submission under the account holder's control.
+4. Keep generated snapshots and extracted data out of Git except deliberately refreshed public/index.html. Update this file with checks and results before a context or usage boundary.

@@ -11,6 +11,8 @@ import urllib.request
 import zipfile
 
 ARCHIVE = "https://archives.nseindia.com/content"
+UDIFF_START = dt.date(2024, 7, 8)
+MONTHS = "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split()
 
 
 def download(path):
@@ -26,38 +28,28 @@ def session_files(day, cache):
         cached = json.loads(path.read_text(encoding="utf-8"))
         if cached.get("version") == 2:
             return date, cached
+    legacy = day < UDIFF_START
+    report_date = f"{day.day:02d}-{MONTHS[day.month-1]}-{day.year}" if legacy else date
+    if legacy:
+        filename = f"cm{report_date.replace('-', '')}bhav.csv.zip"
+        cash_path = f"/historical/EQUITIES/{day.year}/{MONTHS[day.month-1]}/{filename}"
+    else:
+        cash_path = f"/cm/BhavCopy_NSE_CM_0_0_0_{day:%Y%m%d}_F_0000.csv.zip"
+    index_path = f"/indices/ind_close_all_{day:%d%m%Y}.csv"
     try:
-        cash = download(f"/cm/BhavCopy_NSE_CM_0_0_0_{day:%Y%m%d}_F_0000.csv.zip")
-        index = download(f"/indices/ind_close_all_{day:%d%m%Y}.csv")
+        cash = download(cash_path)
     except urllib.error.HTTPError as error:
-        if error.code in (404, 410):
-            return date, None
-        raise
-    with zipfile.ZipFile(io.BytesIO(cash)) as archive:
-        members = [name for name in archive.namelist() if name.endswith(".csv")]
-        if len(members) != 1:
-            raise ValueError(f"Unexpected NSE archive contents for {date}")
-        reader = csv.DictReader(io.StringIO(archive.read(members[0]).decode("utf-8-sig")))
-        if not {"TradDt", "TckrSymb", "SctySrs", "ISIN", "PrvsClsgPric"}.issubset(reader.fieldnames or []):
-            raise ValueError(f"Unexpected NSE cash-market columns for {date}")
-        securities = {}
-        for row in reader:
-            if row["TradDt"] != date or row["SctySrs"] not in {"EQ", "BE", "BZ"}:
-                continue
-            try:
-                high, low, close, volume, previous, opening, turnover = map(float, (
-                    row["HghPric"], row["LwPric"], row["ClsPric"],
-                    row["TtlTradgVol"], row["PrvsClsgPric"], row["OpnPric"], row["TtlTrfVal"],
-                ))
-            except (TypeError, ValueError):
-                continue
-            if not all(math.isfinite(value) for value in (high, low, close, volume, previous, opening, turnover)):
-                continue
-            if not (0 < low <= close <= high and volume > 0 and previous > 0 and low <= opening <= high and turnover > 0 and row["ISIN"]):
-                continue
-            symbol = row["TckrSymb"]
-            if symbol not in securities or row["SctySrs"] == "EQ":
-                securities[symbol] = [high, low, close, volume, previous, row["ISIN"], opening, turnover, row["SctySrs"]]
+        if error.code not in (404, 410):
+            raise
+        try:
+            download(index_path)
+        except urllib.error.HTTPError as index_error:
+            if index_error.code in (404, 410):
+                return date, None
+            raise
+        raise ValueError(f"NSE index report exists but cash bhavcopy is missing for {date}") from error
+    index = download(index_path)
+    securities = parse_cash_report(cash, date, report_date, legacy)
     index_rows = csv.DictReader(io.StringIO(index.decode("utf-8-sig")))
     index_row = next((row for row in index_rows if row["Index Name"] == "Nifty 50"
                       and row["Index Date"] == day.strftime("%d-%m-%Y")), None)
@@ -88,6 +80,37 @@ def session_files(day, cache):
     finally:
         temporary.unlink(missing_ok=True)
     return date, result
+
+
+def parse_cash_report(cash, date, report_date, legacy):
+    with zipfile.ZipFile(io.BytesIO(cash)) as archive:
+        members = [name for name in archive.namelist() if name.endswith(".csv")]
+        if len(members) != 1:
+            raise ValueError(f"Unexpected NSE archive contents for {date}")
+        reader = csv.DictReader(io.StringIO(archive.read(members[0]).decode("utf-8-sig")))
+        field_names = (
+            ("TIMESTAMP","SYMBOL","SERIES","ISIN","HIGH","LOW","CLOSE","TOTTRDQTY","PREVCLOSE","OPEN","TOTTRDVAL")
+            if legacy else
+            ("TradDt","TckrSymb","SctySrs","ISIN","HghPric","LwPric","ClsPric","TtlTradgVol","PrvsClsgPric","OpnPric","TtlTrfVal")
+        )
+        if not set(field_names).issubset(reader.fieldnames or []):
+            raise ValueError(f"Unexpected NSE cash-market columns for {date}")
+        securities = {}
+        for row in reader:
+            timestamp, symbol, series, isin, *values = (row[field] for field in field_names)
+            if not timestamp or timestamp.upper() != report_date or series not in {"EQ","BE","BZ"}:
+                continue
+            try:
+                high, low, close, volume, previous, opening, turnover = map(float, values)
+            except (TypeError, ValueError):
+                continue
+            if not all(math.isfinite(value) for value in (high, low, close, volume, previous, opening, turnover)):
+                continue
+            if not (0 < low <= close <= high and volume > 0 and previous > 0 and low <= opening <= high and turnover > 0 and isin):
+                continue
+            if symbol not in securities or series == "EQ":
+                securities[symbol] = [high,low,close,volume,previous,isin,opening,turnover,series]
+    return securities
 
 
 def history(cutoff, cache, count=61):
@@ -136,11 +159,52 @@ def stock_history(symbol, sessions, count=60, strict=False, actions=None):
     return "screened", bars
 
 
-def read_history(cutoff, directory, count):
-    chosen = []
-    for path in sorted(directory.glob("????-??-??.json"), reverse=True):
-        if dt.date.fromisoformat(path.stem) > cutoff:
+def closing_marks(sessions, symbols):
+    """Latest EQ closes with the earliest compatible session in the loaded window."""
+    dates = sessions[-60:]
+    marks = {}
+    for symbol in symbols:
+        latest = dates[-1][1]["securities"].get(symbol)
+        if not latest or latest[8] != "EQ":
             continue
+        basis_start, next_bar = dates[-1][0], latest
+        for day, session in reversed(dates[:-1]):
+            bar = session["securities"].get(symbol)
+            if (not bar or bar[8] != "EQ" or bar[5] != next_bar[5] or
+                    not math.isclose(bar[2], next_bar[4], abs_tol=.1, rel_tol=.001)):
+                break
+            basis_start, next_bar = day, bar
+        marks[symbol] = [latest[2], basis_start]
+    return marks
+
+
+def read_history(cutoff, directory, count, calendar=None):
+    if calendar:
+        with calendar.open(encoding="utf-8-sig", newline="") as stream:
+            reader = csv.DictReader(stream)
+            if "session" not in (reader.fieldnames or ()):
+                raise ValueError("Session calendar needs a session column")
+            dates = [dt.date.fromisoformat(row["session"]) for row in reader]
+        if dates != sorted(set(dates)):
+            raise ValueError("Session calendar must be sorted with unique dates")
+        dates = [day for day in dates if day <= cutoff][-count:]
+        if len(dates) != count:
+            raise ValueError(f"Session calendar supplies {len(dates)} of {count} required dates")
+        missing = [day.isoformat() for day in dates if not (directory / f"{day}.json").is_file()]
+        if missing:
+            raise ValueError(f"Archive lacks {len(missing)} scheduled sessions: {', '.join(missing[:8])}")
+        paths = [directory / f"{day}.json" for day in reversed(dates)]
+    else:
+        paths = sorted(directory.glob("????-??-??.json"), reverse=True)
+    chosen = []
+    newer_date = None
+    for path in paths:
+        day = dt.date.fromisoformat(path.stem)
+        if day > cutoff:
+            continue
+        if not calendar and newer_date and (newer_date-day).days > 7:
+            raise ValueError(f"Normalized NSE series has a gap from {day} to {newer_date}")
+        newer_date = day
         data = json.loads(path.read_text(encoding="utf-8"))
         if data.get("version") != 2 or not data.get("indices") or not data.get("securities"):
             raise ValueError(f"Incompatible normalized NSE snapshot: {path.name}")

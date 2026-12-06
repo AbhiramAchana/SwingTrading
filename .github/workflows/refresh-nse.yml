@@ -29,6 +29,9 @@ jobs:
           restore-keys: nse-udiff-v2-
       - name: Build current official NSE session
         id: scan
+        env:
+          NSE_VERIFIED_EVENT_CSV_URL: ${{ secrets.NSE_VERIFIED_EVENT_CSV_URL }}
+          NSE_VERIFIED_ACTION_CSV_URL: ${{ secrets.NSE_VERIFIED_ACTION_CSV_URL }}
         shell: bash
         run: |
           session=$(TZ=Asia/Kolkata date +%F)
@@ -50,7 +53,24 @@ jobs:
               print("No final official file for this session. Keeping the existing dashboard.")
           PY
           if grep -qx 'available=true' "$GITHUB_OUTPUT"; then
-            python scan.py --no-browser --publish-dir public --require-session "$session" --backtest-sessions 24 --allow-replay-failure
+            inputs=()
+            if [[ -n "$NSE_VERIFIED_EVENT_CSV_URL" || -n "$NSE_VERIFIED_ACTION_CSV_URL" ]]; then
+              feed_dir=$(mktemp -d)
+              trap 'rm -f "$feed_dir/events.csv" "$feed_dir/actions.csv"; rmdir "$feed_dir"' EXIT
+              if [[ -n "$NSE_VERIFIED_EVENT_CSV_URL" ]]; then
+                curl --fail --silent --proto '=https' --max-time 30 --max-filesize 5000000 \
+                  --output "$feed_dir/events.csv" -- "$NSE_VERIFIED_EVENT_CSV_URL" ||
+                  { echo 'Configured event feed could not be downloaded.'; exit 1; }
+                inputs+=(--risk-flags "$feed_dir/events.csv" --block-flagged)
+              fi
+              if [[ -n "$NSE_VERIFIED_ACTION_CSV_URL" ]]; then
+                curl --fail --silent --proto '=https' --max-time 30 --max-filesize 5000000 \
+                  --output "$feed_dir/actions.csv" -- "$NSE_VERIFIED_ACTION_CSV_URL" ||
+                  { echo 'Configured corporate-action feed could not be downloaded.'; exit 1; }
+                inputs+=(--corporate-actions "$feed_dir/actions.csv")
+              fi
+            fi
+            python scan.py --no-browser --publish-dir public --require-session "$session" --backtest-sessions 24 --allow-replay-failure "${inputs[@]}"
           fi
       - name: Push updated dashboard
         id: push
@@ -69,7 +89,7 @@ jobs:
           git push origin HEAD:main
           echo 'published=true' >> "$GITHUB_OUTPUT"
       - name: Trigger linked Vercel project
-        if: steps.scan.outputs.available == 'true' && steps.push.outcome == 'success'
+        if: steps.push.outputs.published == 'true'
         env:
           VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
         shell: bash

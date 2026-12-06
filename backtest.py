@@ -68,7 +68,7 @@ def simulate(sessions, signals, mode="fixed", starting_cash=100_000, rate=.0035,
             cost = shares*fill*(1+rate/2)
             cash -= cost
             positions[symbol] = {"industry":signal["industry"],"date":date,"number":number,
-                "fill":fill,"stop":signal["stop"],"shares":shares,"cost":cost,"proceeds":0,
+                "fill":fill,"stop":signal["stop"],"shares":shares,"initial_shares":shares,"cost":cost,"proceeds":0,
                 "initial_risk": shares*stop_cost+dp,"last":fill,
                 "t1":min(fill+1.5*risk,resistance) if resistance else fill+1.5*risk,
                 "t2":fill+2.5*risk,"partial":False,"exit_next":False,
@@ -122,7 +122,22 @@ def simulate(sessions, signals, mode="fixed", starting_cash=100_000, rate=.0035,
     for regime in sorted({t["regime"] for t in trades}):
         group = [t["r"] for t in trades if t["regime"] == regime]
         by_regime[regime] = {"trades":len(group),"expectancy_r":mean(group)}
-    return {"closed_trades":len(trades),"open_positions":len(positions),"win_rate":len(winners)/len(trades) if trades else None,
+    closed_pnl = positive - negative
+    partial_pnl = sum(
+        p["proceeds"] - p["cost"] * (1 - p["shares"] / p["initial_shares"])
+        for p in positions.values()
+    )
+    realized = closed_pnl + partial_pnl
+    ending_equity = equity_curve[-1][1]
+    first_index = sessions[0][1].get("index")
+    last_index = sessions[-1][1].get("index")
+    benchmark_return = last_index[2]/first_index[2]-1 if first_index and last_index else None
+    return {"starting_equity":starting_cash,"closed_pnl":round(closed_pnl,2),
+            "partial_pnl":round(partial_pnl,2),"realized_pnl":round(realized,2),
+            "open_mtm":round(ending_equity-starting_cash-realized,2),
+            "benchmark_start":sessions[0][0],"benchmark_return":benchmark_return,
+            "strategy_return":ending_equity/starting_cash-1,
+            "closed_trades":len(trades),"open_positions":len(positions),"win_rate":len(winners)/len(trades) if trades else None,
             "expectancy_r":average([t["r"] for t in trades]),"average_win_r":average(winners),
             "average_loss_r":average(losers),"profit_factor":positive/negative if negative else None,
             "max_drawdown":drawdown,"ending_equity":equity_curve[-1][1],"by_regime":by_regime,

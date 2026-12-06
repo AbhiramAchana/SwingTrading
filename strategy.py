@@ -2,6 +2,7 @@
 import csv
 import math
 from collections import defaultdict
+from datetime import date
 from statistics import mean, median
 
 
@@ -69,7 +70,7 @@ def market_context(sessions, histories, industries):
 def leadership(rows, relative60):
     close = [row[3] for row in rows]
     base = mean(close[-200:])
-    return (ema(close, 50) > base and close[-1] > base >= mean(close[-220:-20])
+    return (close[-1] > ema(close, 20) > ema(close, 50) > base > mean(close[-220:-20])
             and close[-1] >= .75 * max(row[1] for row in rows[-252:])
             and relative60 > 0)
 
@@ -79,7 +80,7 @@ def experimental(symbol, industry, rows, benchmark, turnover, rules, sector_rs=N
     if len(rows) < required or len(benchmark) < required:
         return "short history", None
     close = [r[3] for r in rows]
-    high, low, price, volume, opening = rows[-1][1:6]
+    high, low, price, volume = rows[-1][1:5]
     avg20, avg50 = ema(close, 20), ema(close, 50)
     atr = wilder_atr(rows)
     if not atr:
@@ -103,7 +104,7 @@ def experimental(symbol, industry, rows, benchmark, turnover, rules, sector_rs=N
     range15 = max(r[1] for r in rows[-15:]) - min(r[2] for r in rows[-15:])
     if price > avg20 and price > pivot and vr >= 1.5 and cr >= .65:
         setup, trigger = "Breakout", high
-    elif recent_impulse and -.5*atr <= price-avg20 <= atr and mean(r[4] for r in rows[-3:]) < .85*prior_volume and high-low <= atr and (price > opening or cr >= .55):
+    elif recent_impulse and -.5*atr <= price-avg20 <= atr and mean(r[4] for r in rows[-3:]) < .85*prior_volume and high-low <= atr and cr >= .55:
         setup, trigger = "Pullback", high
     elif price > avg20 and range5/price <= .045 and range5 < .6*range15 and mean(r[4] for r in rows[-5:]) < .8*prior_volume and price >= .95*pivot:
         setup, trigger = "Tight consolidation", max(r[1] for r in rows[-5:])
@@ -132,12 +133,14 @@ def corporate_actions(path):
     result = {}
     if path:
         with path.open(newline="", encoding="utf-8-sig") as stream:
-            for row in csv.DictReader(stream):
+            reader = csv.DictReader(stream)
+            if not {"symbol","ex_date","price_factor","source"}.issubset(reader.fieldnames or ()):
+                raise ValueError("Corporate action CSV is missing required columns")
+            for row in reader:
                 factor = float(row["price_factor"])
                 key = (row["symbol"].strip(), row["ex_date"].strip())
                 if not key[0] or not row["source"].strip() or not math.isfinite(factor) or factor <= 0 or key in result:
                     raise ValueError("Invalid or duplicate corporate-action adjustment")
-                from datetime import date
                 date.fromisoformat(key[1])
                 result[key] = factor
     return result
@@ -147,12 +150,33 @@ def risk_flags(path):
     result = defaultdict(list)
     if path:
         with path.open(newline="", encoding="utf-8-sig") as stream:
-            for row in csv.DictReader(stream):
-                from datetime import date
+            reader = csv.DictReader(stream)
+            if not {"symbol","date","type","source"}.issubset(reader.fieldnames or ()):
+                raise ValueError("Risk flag CSV is missing required columns")
+            for row in reader:
                 start = date.fromisoformat(row["date"])
+                if row.get("known_on"):
+                    date.fromisoformat(row["known_on"])
                 if row.get("end_date") and date.fromisoformat(row["end_date"]) < start:
                     raise ValueError("Risk flag ends before its effective date")
-                if not row["source"].strip() or row["type"] not in {"earnings","ex-date","ASM","GSM","T2T","circuit"}:
+                if not row["symbol"].strip() or not row["source"].strip() or row["type"] not in {"earnings","ex-date","ASM","GSM","T2T","circuit"}:
                     raise ValueError("Invalid or unsourced risk flag")
                 result[row["symbol"].strip()].append(row)
     return result
+
+
+def applicable_flags(rows, session, historical=False):
+    day = date.fromisoformat(session)
+    applicable = []
+    for row in rows:
+        known_on = row.get("known_on")
+        if (historical and not known_on) or (known_on and date.fromisoformat(known_on) > day):
+            continue
+        start = date.fromisoformat(row["date"])
+        if row["type"] in ("earnings","ex-date"):
+            active = 0 <= (start-day).days <= 10
+        else:
+            active = start <= day <= date.fromisoformat(row.get("end_date") or row["date"])
+        if active:
+            applicable.append(row)
+    return applicable

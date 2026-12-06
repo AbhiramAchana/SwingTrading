@@ -166,7 +166,7 @@ def scan(args):
     sessions = None
     if args.source == "nse":
         required = (253 if args.rules in ("leadership","leader-baseline") else 61) + args.backtest_sessions
-        sessions = nse.read_history(cutoff, args.history_dir, required) if args.history_dir else nse.history(cutoff, CACHE / "nse", required)
+        sessions = nse.read_history(cutoff, args.history_dir, required, args.session_calendar) if args.history_dir else nse.history(cutoff, CACHE / "nse", required)
         benchmark = [[day, *data["index"], 0] for day, data in sessions]
     else:
         benchmark = bars(BENCHMARK, cutoff.isoformat())
@@ -179,6 +179,9 @@ def scan(args):
     watchlist = list(current_roster)[:args.limit] if args.limit else list(current_roster)
 
     flags = strategy.risk_flags(args.risk_flags)
+    undated_flags = sum(not flag.get("known_on") for rows in flags.values() for flag in rows)
+    if args.backtest_sessions and args.block_flagged and undated_flags:
+        raise ValueError("Every risk flag needs known_on for a replay with event blocking")
     adjustments = strategy.corporate_actions(args.corporate_actions)
     strict = args.rules in ("tight","leadership")
     history_size = 252 if args.rules in ("leadership","leader-baseline") else 60
@@ -202,14 +205,11 @@ def scan(args):
             entries = dict(zip(members, pool.map(evaluate, members)))
         histories = {s: rows for s,(status,rows) in entries.items() if status == "screened"}
         context = strategy.market_context(window, histories, current) if window else None
-        day = dt.date.fromisoformat(index[-1][0])
+        screen_date = index[-1][0]
         screened = []
         for symbol, (status, rows) in entries.items():
             data = None
-            applicable = [flag for flag in flags[symbol] if
-                (0 <= (dt.date.fromisoformat(flag["date"])-day).days <= 10
-                 if flag["type"] in ("earnings","ex-date") else
-                 dt.date.fromisoformat(flag["date"]) <= day <= dt.date.fromisoformat(flag.get("end_date") or flag["date"]))]
+            applicable = strategy.applicable_flags(flags[symbol], screen_date, historical=screen_date != session)
             if status == "screened":
                 if args.block_flagged and applicable:
                     status = "event or surveillance"
@@ -231,6 +231,8 @@ def scan(args):
                 if sector_strength is None or sector_strength*100 < args.sector_floor:
                     status, data = "sector leadership", None
             if data:
+                if index[-1][0] == session and window:
+                    data["daily_chart"] = [row[:6] for row in rows[-60:]]
                 data["max_chase"] = data["trigger"] + .35*data["atr"]
                 data["flags"] = applicable
                 data["regime"] = context["regime"] if context else "Unknown"
@@ -278,6 +280,7 @@ def scan(args):
         "constituents": "Dated constituent archive" if args.roster_dir else "User-supplied CSV" if args.constituents else "Nifty Indices",
         "point_in_time_roster": bool(args.roster_dir),
         "ticker_catalog": [[symbol, stock["name"]] for symbol, stock in catalog_on(session).items()],
+        "closing_marks": nse.closing_marks(sessions, current_roster) if sessions else {},
         "price_source": "NSE official cash bhavcopy and index closes" if sessions else "Yahoo Finance daily OHLCV",
     }
 
@@ -288,6 +291,7 @@ def report(result, name="Latest scan.html"):
     template = template.replace("/*INTRADAY_MODULE*/", script)
     template = template.replace("/*SYMBOLS_MODULE*/", (ROOT / "symbols.js").read_text(encoding="utf-8-sig"))
     template = template.replace("/*FOCUS_MODULE*/", (ROOT / "focus.js").read_text(encoding="utf-8-sig"))
+    template = template.replace("/*DESK_MODULE*/", (ROOT / "desk.js").read_text(encoding="utf-8"))
     data = json.dumps(result, ensure_ascii=False).replace("<", "\\u003c")
     path = ROOT / name
     path.write_text(template.replace("/*SCAN_DATA*/ null", data), encoding="utf-8")
@@ -304,6 +308,7 @@ def main():
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--source", choices=("nse", "yahoo"), default="nse")
     parser.add_argument("--result-json", type=pathlib.Path, help="Save machine-readable scan and replay results")
+    parser.add_argument("--json-only", action="store_true", help="Skip HTML generation; requires --result-json")
     parser.add_argument("--report-name", default="Latest scan.html", help="Local HTML output filename")
     parser.add_argument("--publish-dir", type=pathlib.Path, help="Write an index.html snapshot for static hosting")
     parser.add_argument("--rules", choices=("baseline","tight","leader-baseline","leadership"), default="baseline")
@@ -313,6 +318,7 @@ def main():
     parser.add_argument("--block-flagged", action="store_true")
     parser.add_argument("--corporate-actions", type=pathlib.Path, help="Verified split and bonus factors CSV")
     parser.add_argument("--require-session", help="Keep prior report if latest session differs (YYYY-MM-DD)")
+    parser.add_argument("--session-calendar", type=pathlib.Path, help="Verified session CSV for exact offline archive checks")
     parser.add_argument("--history-dir", type=pathlib.Path, help="Read a complete normalized NSE archive without downloading")
     parser.add_argument("--backtest-end", type=dt.date.fromisoformat, help="Replay cutoff, YYYY-MM-DD")
     parser.add_argument("--allow-replay-failure", action="store_true", help="Publish the screen if the optional replay has a data error")
@@ -327,6 +333,8 @@ def main():
         parser.error("--sector-floor must be finite")
     if args.block_flagged and not args.risk_flags:
         parser.error("--block-flagged requires --risk-flags")
+    if args.session_calendar and (not args.history_dir or args.source != "nse"):
+        parser.error("--session-calendar requires an offline NSE --history-dir")
     if args.backtest_sessions < 0 or (not args.history_dir and args.backtest_sessions > 450):
         parser.error("Use 0–450 online replay sessions, or supply --history-dir for a longer replay")
     if not all(math.isfinite(v) and v >= 0 for v in (args.backtest_capital,args.round_trip_cost,args.dp_fee)) or args.backtest_capital <= 0 or args.round_trip_cost >= 100:
@@ -334,16 +342,20 @@ def main():
 
     if not math.isfinite(args.min_turnover) or args.min_turnover < 0:
         parser.error("--min-turnover must be finite and non-negative")
+    if args.json_only and (not args.result_json or args.publish_dir):
+        parser.error("--json-only requires --result-json and cannot publish HTML")
     if pathlib.Path(args.report_name).name != args.report_name or not args.report_name.endswith(".html"):
         parser.error("--report-name must be a local HTML filename")
     try:
         result = scan(args)
-        path = report(result, args.report_name)
+        path = None if args.json_only else report(result, args.report_name)
         if args.result_json:
             args.result_json.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
     except (OSError, ValueError, RuntimeError) as error:
         parser.exit(1, f"Scan failed: {error}\nAny previous report was kept.\n")
-    print(f"Saved {path}", flush=True)
+    print(f"Saved {path or args.result_json}", flush=True)
+    if args.json_only:
+        return
     if args.publish_dir:
         args.publish_dir.mkdir(parents=True, exist_ok=True)
         (args.publish_dir / "index.html").write_bytes(path.read_bytes())
