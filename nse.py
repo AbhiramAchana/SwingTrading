@@ -159,14 +159,31 @@ def stock_history(symbol, sessions, count=60, strict=False, actions=None):
     return "screened", bars
 
 
-def read_history(cutoff, directory, count):
+def read_history(cutoff, directory, count, calendar=None):
+    if calendar:
+        with calendar.open(encoding="utf-8-sig", newline="") as stream:
+            reader = csv.DictReader(stream)
+            if "session" not in (reader.fieldnames or ()):
+                raise ValueError("Session calendar needs a session column")
+            dates = [dt.date.fromisoformat(row["session"]) for row in reader]
+        if dates != sorted(set(dates)):
+            raise ValueError("Session calendar must be sorted with unique dates")
+        dates = [day for day in dates if day <= cutoff][-count:]
+        if len(dates) != count:
+            raise ValueError(f"Session calendar supplies {len(dates)} of {count} required dates")
+        missing = [day.isoformat() for day in dates if not (directory / f"{day}.json").is_file()]
+        if missing:
+            raise ValueError(f"Archive lacks {len(missing)} scheduled sessions: {', '.join(missing[:8])}")
+        paths = [directory / f"{day}.json" for day in reversed(dates)]
+    else:
+        paths = sorted(directory.glob("????-??-??.json"), reverse=True)
     chosen = []
     newer_date = None
-    for path in sorted(directory.glob("????-??-??.json"), reverse=True):
+    for path in paths:
         day = dt.date.fromisoformat(path.stem)
         if day > cutoff:
             continue
-        if newer_date and (newer_date-day).days > 7:
+        if not calendar and newer_date and (newer_date-day).days > 7:
             raise ValueError(f"Normalized NSE series has a gap from {day} to {newer_date}")
         newer_date = day
         data = json.loads(path.read_text(encoding="utf-8"))

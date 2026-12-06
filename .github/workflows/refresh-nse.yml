@@ -69,7 +69,7 @@ jobs:
           git push origin HEAD:main
           echo 'published=true' >> "$GITHUB_OUTPUT"
       - name: Trigger linked Vercel project
-        if: steps.scan.outputs.available == 'true' && steps.push.outcome == 'success'
+        if: steps.push.outputs.published == 'true'
         env:
           VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
         shell: bash

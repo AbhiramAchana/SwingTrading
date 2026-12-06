@@ -166,7 +166,7 @@ def scan(args):
     sessions = None
     if args.source == "nse":
         required = (253 if args.rules in ("leadership","leader-baseline") else 61) + args.backtest_sessions
-        sessions = nse.read_history(cutoff, args.history_dir, required) if args.history_dir else nse.history(cutoff, CACHE / "nse", required)
+        sessions = nse.read_history(cutoff, args.history_dir, required, args.session_calendar) if args.history_dir else nse.history(cutoff, CACHE / "nse", required)
         benchmark = [[day, *data["index"], 0] for day, data in sessions]
     else:
         benchmark = bars(BENCHMARK, cutoff.isoformat())
@@ -317,6 +317,7 @@ def main():
     parser.add_argument("--block-flagged", action="store_true")
     parser.add_argument("--corporate-actions", type=pathlib.Path, help="Verified split and bonus factors CSV")
     parser.add_argument("--require-session", help="Keep prior report if latest session differs (YYYY-MM-DD)")
+    parser.add_argument("--session-calendar", type=pathlib.Path, help="Verified session CSV for exact offline archive checks")
     parser.add_argument("--history-dir", type=pathlib.Path, help="Read a complete normalized NSE archive without downloading")
     parser.add_argument("--backtest-end", type=dt.date.fromisoformat, help="Replay cutoff, YYYY-MM-DD")
     parser.add_argument("--allow-replay-failure", action="store_true", help="Publish the screen if the optional replay has a data error")
@@ -331,6 +332,8 @@ def main():
         parser.error("--sector-floor must be finite")
     if args.block_flagged and not args.risk_flags:
         parser.error("--block-flagged requires --risk-flags")
+    if args.session_calendar and (not args.history_dir or args.source != "nse"):
+        parser.error("--session-calendar requires an offline NSE --history-dir")
     if args.backtest_sessions < 0 or (not args.history_dir and args.backtest_sessions > 450):
         parser.error("Use 0–450 online replay sessions, or supply --history-dir for a longer replay")
     if not all(math.isfinite(v) and v >= 0 for v in (args.backtest_capital,args.round_trip_cost,args.dp_fee)) or args.backtest_capital <= 0 or args.round_trip_cost >= 100:

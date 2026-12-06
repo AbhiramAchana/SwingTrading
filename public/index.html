@@ -115,14 +115,15 @@ footer{margin-top:24px;padding-top:10px;border-top:1px solid var(--border);color
 <div class="controls"><label>Proposed fill ₹ <input id="fill" type="number" min="0" step="0.01"></label>
 <label>DP charge per modeled sell ₹ <input id="dp" type="number" min="0" value="20"></label>
 <label>Exit mode <select id="exit-mode"><option value="fixed">Fixed target + day 10</option><option value="hybrid">Partial T1 + EMA trail</option></select></label></div>
-<p id="pnl" role="status"></p><p id="exit-detail"></p><p id="flags"></p>
+<p id="pnl" role="status"></p>
+<details id="ticket" hidden><summary>Review paper order ticket</summary><pre id="ticket-body" style="white-space:pre-wrap"></pre></details><p id="exit-detail"></p><p id="flags"></p>
 <details id="daily-chart-panel" hidden><summary>60-session chart</summary><div id="daily-chart" class="desk-chart"></div></details>
 <button id="day-plan" type="button" disabled>Open intraday lab for this stock</button>
 <div class="controls"><button id="track" disabled>Track simulated position</button><button id="untrack" disabled>Remove tracked position</button></div>
 <div class="controls"><a id="company" href="https://www.screener.in/" target="_blank" rel="noopener">Open Screener.in</a></div>
 </div><section class="panel" aria-labelledby="paper-book-title">
 <h2 id="paper-book-title">Tracked paper positions</h2>
-<p id="heat"></p><p id="book-marks"></p>
+<p id="heat"></p><p id="book-marks"></p><p id="book-cash"></p>
 <ul id="paper-book"></ul>
 <p id="book-status" role="status"></p>
 </section></section>
@@ -177,10 +178,10 @@ footer{margin-top:24px;padding-top:10px;border-top:1px solid var(--border);color
 <label>Rule adherence <select id="journal-adherence"><option value="">Unspecified</option><option>Followed plan</option><option>Chased entry</option><option>Moved stop</option><option>Exited early</option><option>Other deviation</option></select></label>
 <button type="submit">Record paper fill</button>
 </form><div class="controls">
-<button id="journal-export" type="button">Export JSON backup</button>
+<button id="journal-export" type="button">Export paper account JSON</button>
 <button id="journal-csv" type="button">Export CSV</button>
 <label>Restore backup <input id="journal-file" type="file" accept=".json,application/json"></label>
-<button id="journal-restore" type="button" disabled>Replace journal with backup</button>
+<button id="journal-restore" type="button" disabled>Restore selected backup</button>
 </div><p id="journal-summary"></p><p id="journal-status" role="status"></p><ul id="journal-entries"></ul></section>
 </section>
 <section id="replay" data-view hidden><header><h1>Historical replay</h1></header><div class="panel" id="validation"><div id="metrics-backtest"><p>No replay in this snapshot.</p></div></div></section>
@@ -570,23 +571,45 @@ function normalizeJournal(payload) {
   const rows = Array.isArray(payload) ? payload : payload?.version === 1 ? payload.entries : null;
   if (!Array.isArray(rows) || rows.length > 5000) throw new Error('Use a journal backup with up to 5,000 fills.');
   return rows.map(row => {
-    const {date,symbol,mode,shares,entry,exit,pnl,r,plannedEntry,plannedExit,stop,modeledPnl,adherence,setup,regime} = row || {};
+    const {date,symbol,mode,shares,entry,exit,pnl,r,plannedEntry,plannedExit,stop,modeledPnl,adherence,setup,regime,proceeds,settledOn} = row || {};
     if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
         typeof symbol !== 'string' || !/^[A-Z0-9][A-Z0-9&_-]{0,27}$/.test(symbol) ||
         !['mis','delivery'].includes(mode) || !Number.isSafeInteger(shares) || shares < 1 ||
         ![entry,exit,pnl,r].every(Number.isFinite) || entry <= 0 || exit <= 0 ||
+        (proceeds!=null && !Number.isFinite(proceeds)) ||
+        (settledOn!=null && (typeof settledOn!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(settledOn)||settledOn<date)) ||
         (modeledPnl!=null && !Number.isFinite(modeledPnl)) ||
         [adherence,setup,regime].some(value=>value!=null && (typeof value!=='string'||value.length>80)) ||
         [plannedEntry,plannedExit,stop].some(value => value != null && (!Number.isFinite(value) || value <= 0))) {
       throw new Error('The backup contains an invalid fill. Journal kept unchanged.');
     }
     return {date,symbol,mode,shares,entry,exit,pnl,r,plannedEntry:plannedEntry??null,plannedExit:plannedExit??null,
-      stop:stop??null,modeledPnl:modeledPnl??null,adherence:adherence??'',setup:setup??'',regime:regime??''};
+      stop:stop??null,modeledPnl:modeledPnl??null,adherence:adherence??'',setup:setup??'',regime:regime??'',proceeds:proceeds??null,settledOn:settledOn??null};
   });
 }
 
+function normalizePaperBackup(payload) {
+  if (payload?.version !== 2) return {journal:normalizeJournal(payload)};
+  const journal=normalizeJournal(payload.journal);
+  if (!payload.tracked || Array.isArray(payload.tracked) || typeof payload.tracked!=='object') {
+    throw new Error('Paper account backup has no position list.');
+  }
+  const tracked=Object.fromEntries(Object.entries(payload.tracked).map(([ticker,row])=>{
+    const validPrice=value=>Number.isFinite(value)&&value>0;
+    if (!/^[A-Z0-9][A-Z0-9&_-]{0,27}$/.test(ticker) || !row ||
+        !Number.isSafeInteger(row.shares) || row.shares<1 || !Number.isFinite(row.risk) || row.risk<0 ||
+        (row.entry!=null && (![row.entry,row.stop,row.target,row.target2].every(validPrice) || row.stop>=row.entry)) ||
+        (row.confirmed && (!validPrice(row.entry)||!Number.isFinite(row.rate)||row.rate<0||row.rate>=1||
+          !Number.isFinite(row.dp)||row.dp<0)) || (row.mark!=null&&!validPrice(row.mark))) {
+      throw new Error('Paper account backup contains an invalid position.');
+    }
+    return [ticker,row];
+  }));
+  return {journal,tracked};
+}
+
 function journalCsv(rows) {
-  const fields=['date','symbol','mode','shares','entry','exit','stop','pnl','r','plannedEntry','plannedExit','modeledPnl','adherence','setup','regime'];
+  const fields=['date','symbol','mode','shares','entry','exit','stop','pnl','r','plannedEntry','plannedExit','modeledPnl','adherence','setup','regime','proceeds','settledOn'];
   function quote(value) {
     if(value==null) return '';
     if(typeof value==='number') return String(value);
@@ -606,11 +629,31 @@ function closePaperShares(position, shares, exit, date, symbol) {
   return {
     position:remaining?{...position,shares:remaining,risk:remaining*(entry-stop+(entry+stop)*rate/2)+dp}:null,
     fill:{date,symbol,mode:'delivery',shares,entry,exit,stop,pnl,r:pnl/initialRisk,
-      plannedEntry:entry,setup,regime}
+      plannedEntry:entry,setup,regime,proceeds:shares*exit*(1-rate/2)-dp}
   };
 }
 
-if (typeof module !== 'undefined') module.exports = {chartEma, normalizeJournal, journalCsv, closePaperShares};
+function paperRisk(positions,journal,capital) {
+  const confirmed=positions.filter(row=>row.confirmed);
+  const used=confirmed.reduce((sum,row)=>sum+row.shares*row.entry*(1+row.rate/2),0);
+  const fills=journal.filter(row=>row.proceeds!=null);
+  let realized=0;
+  let peak=0;
+  let unsettled=0;
+  for (const row of fills) {
+    realized+=row.pnl;
+    peak=Math.max(peak,realized);
+    if (!row.settledOn) unsettled+=Math.max(0,row.proceeds);
+  }
+  const fullyMarked=confirmed.every(row=>Number.isFinite(row.mark));
+  const openPnl=fullyMarked?confirmed.reduce((sum,row)=>
+    sum+row.shares*(row.mark-row.entry-(row.mark+row.entry)*row.rate/2)-row.dp,0):null;
+  const drawdown=capital>0?Math.max(0,(peak-realized-(openPnl??0))/(capital+peak)):null;
+  return {fullyMarked,cash:Math.max(0,capital+realized-used-unsettled),unsettled,drawdown,
+    scale:drawdown>=.08?0:drawdown>=.04?.5:1};
+}
+
+if (typeof module !== 'undefined') module.exports = {chartEma, normalizeJournal, journalCsv, closePaperShares, normalizePaperBackup, paperRisk};
 
 
 </script>
@@ -668,6 +711,10 @@ function heat() {
   const positions = Object.values(tracked);
   const total = positions.reduce((sum,row)=>sum+row.risk,0);
   const capital=Number(el('capital').value);
+  const account=paperRisk(positions,journal,capital);
+  el('book-cash').textContent='Available paper cash '+money(account.cash)+' · Unsettled proceeds '+money(account.unsettled)+
+    (account.drawdown==null?'':
+      ' · '+(account.fullyMarked?'Marked':'Realized-only')+' drawdown '+pct(account.drawdown)+(account.scale===0?' · New paper risk paused':account.scale===.5?' · New paper risk halved':''));
   const sectors={};
   positions.forEach(row=>{if(row.industry) sectors[row.industry]=(sectors[row.industry]||0)+1;});
   const breached = Object.entries(sectors).filter(([,count])=>count>2).map(([name])=>name);
@@ -706,13 +753,22 @@ function heat() {
     return item;
   }));
   book.hidden=!positions.length;
+  el('journal-export').disabled=!journal.length&&!positions.length;
 }
 function paperControls(ticker,row) {
   if (!row.confirmed) {
     const confirm=document.createElement('button');
     confirm.type='button';
     confirm.textContent='Confirm paper entry for '+ticker;
-    confirm.onclick=()=>{tracked[ticker]={...row,confirmed:true,confirmedDate:istDate()};saveTracked();};
+    confirm.onclick=()=>{
+      const account=paperRisk(Object.values(tracked),journal,Number(el('capital').value));
+      if(account.scale===0 || row.shares*row.entry*(1+row.rate/2)>account.cash ||
+         row.risk>Number(el('capital').value)*Number(el('risk-pct').value)/100*account.scale){
+        el('book-status').textContent='Current cash or risk limits are below this saved plan. Resize it before confirming.';
+        return;
+      }
+      tracked[ticker]={...row,confirmed:true,confirmedDate:istDate()};saveTracked();
+    };
     return confirm;
   }
   const details=document.createElement('details');
@@ -764,9 +820,10 @@ function size() {
   const r = selected;
   const entry = Number(el('fill').value);
   const capital = Math.max(0, Number(el('capital').value));
-  const scale = data.regime_gate ? r.risk_scale : 1;
+  const account=paperRisk(Object.values(tracked),journal,capital);
+  const scale = (data.regime_gate ? r.risk_scale : 1)*account.scale;
   const riskBudget = capital * Math.min(100, Math.max(0, Number(el('risk-pct').value))) / 100 * scale;
-  const rate = Math.min(100, Math.max(0, Number(el('cost').value))) / 100;
+  const rate = Math.min(99.99, Math.max(0, Number(el('cost').value))) / 100;
   const dp = Math.max(0, Number(el('dp').value));
   const loss = entry-r.stop;
   const t1 = r.resistance == null ? entry+1.5*loss : Math.min(entry+1.5*loss, r.resistance);
@@ -776,6 +833,7 @@ function size() {
   if (r.status==='Extended' || entry>r.max_chase) reason = 'Extended or above the maximum chase price.';
   else if (entry<r.trigger || loss<=0) reason = 'Proposed fill is below the trigger or fails the stop check.';
   else if (rr<1.25) reason = 'Less than 1.25R of gross room to Target 1 at this fill.';
+  else if (account.scale===0) reason = 'The paper-account drawdown limit pauses new entries.';
   else if (scale===0) reason = 'The experimental regime gate blocks new risk.';
   const mode=el('exit-mode').value;
   el('exit-detail').textContent = mode==='fixed' ? 'Fixed exit: close the full position at T2, invalidation, or session 10. T1 is a checkpoint.' : 'Hybrid exit: partial at T1, then trail the remainder using a daily close below the 10-day EMA, with a session-20 cap.';
@@ -783,9 +841,10 @@ function size() {
   el('track').textContent='Track simulated position';
   el('untrack').disabled=!tracked[r.ticker]||Boolean(tracked[r.ticker].confirmed);
   eligible=false;
+  el('ticket').hidden=true;
   if(reason){el('pnl').textContent='Sizing unavailable. '+reason; return;}
   const lossPerShare = loss + (entry+r.stop)*rate/2;
-  const shares = Math.max(0,Math.floor(Math.min((riskBudget-dp)/lossPerShare,capital/(entry*(1+rate/2)))));
+  const shares = Math.max(0,Math.floor(Math.min((riskBudget-dp)/lossPerShare,account.cash/(entry*(1+rate/2)))));
   const stopRisk=shares*lossPerShare+(shares?dp:0);
   const pnl=(target, quantity)=>quantity*(target-entry-(entry+target)*rate/2)-(quantity?dp:0);
   el('pnl').textContent = shares+' shares · T1 '+money(t1)+' · T2 '+money(t2)+' · '+num(rr)+'R gross at T1 · Net all-out T1 '+money(pnl(t1,shares))+' · Net all-out T2 '+money(pnl(t2,shares))+(mode==='hybrid' && shares>=2?' · Net half T1 / half T2 '+money(pnl(t1,Math.floor(shares/2))+pnl(t2,Math.ceil(shares/2))):'')+' · Modeled stop loss '+money(stopRisk)+'. Gaps may increase the loss.';
@@ -794,6 +853,15 @@ function size() {
     eligible={risk:stopRisk,shares,industry:r.industry,date:data.session,entry,stop:r.stop,target:t1,target2:t2,rate,dp,setup:r.setup,regime:r.regime};
     el('track').textContent=tracked[r.ticker]?'Update tracked simulation':'Track simulated position';
     el('track').disabled=false;
+    el('ticket').hidden=false;
+    el('ticket-body').textContent=[
+      r.ticker+' · NSE cash delivery · Paper only',
+      'Buy quantity: '+shares,
+      'Entry trigger: '+money(r.trigger)+' · Proposed fill: '+money(entry)+' · Maximum chase: '+money(r.max_chase),
+      'Protective stop: '+money(r.stop),
+      'Review levels: T1 '+money(t1)+' · T2 '+money(t2),
+      'Estimated stop risk: '+money(stopRisk)
+    ].join('\n');
   }
 }
 function saveTracked() {
@@ -1282,7 +1350,8 @@ function displayJournal(){
     journal.length+' fills · Net '+money(total)+' · Average '+num(journal.reduce((sum,row)=>sum+row.r,0)/journal.length)+'R · Win rate '+pct(journal.filter(row=>row.pnl>0).length/journal.length)+
     (comparable.length?' · Gross execution drag '+money(drag)+' across '+comparable.length+' fills with planned prices.':'')+(modeled.length?' · Actual less modeled net P&L '+money(modelDelta)+' across '+modeled.length+' fills.':'') :
     'No fills recorded on this device.';
-  el('journal-export').disabled=el('journal-csv').disabled=!journal.length;
+  el('journal-export').disabled=!journal.length&&!Object.keys(tracked).length;
+  el('journal-csv').disabled=!journal.length;
   el('journal-entries').replaceChildren(...journal.slice().reverse().map(row=>{
     const item=document.createElement('li');
     item.textContent=row.date+' · '+row.symbol+' · '+row.mode+' · '+row.shares+' shares · Entry '+money(row.entry)+
@@ -1290,6 +1359,21 @@ function displayJournal(){
       (row.plannedEntry==null?'':' · Planned entry '+money(row.plannedEntry))+
       (row.plannedExit==null?'':' · Planned exit '+money(row.plannedExit))+
       (row.adherence?' · '+row.adherence:'')+(row.setup?' · '+row.setup:'')+(row.regime?' · '+row.regime:'');
+    if(row.proceeds>0 && !row.settledOn){
+      const settle=document.createElement('button');
+      settle.type='button';
+      settle.textContent='Mark proceeds settled';
+      settle.onclick=()=>{
+        const date=istDate();
+        if(date<row.date){el('journal-status').textContent='Settlement cannot precede the recorded exit.';return;}
+        row.settledOn=date;
+        saveJournal('Paper sale proceeds marked settled.');
+        size();
+      };
+      item.append(' · Unsettled '+money(row.proceeds)+' ',settle);
+    }else if(row.settledOn){
+      item.append(' · Settled '+row.settledOn);
+    }
     return item;
   }));
 }
@@ -1330,7 +1414,7 @@ function downloadJournal(content,type,extension){
   link.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-el('journal-export').onclick=()=>downloadJournal(JSON.stringify({version:1,entries:journal},null,2),'application/json','json');
+el('journal-export').onclick=()=>downloadJournal(JSON.stringify({version:2,journal,tracked},null,2),'application/json','json');
 el('journal-csv').onclick=()=>downloadJournal(journalCsv(journal),'text/csv;charset=utf-8','csv');
 el('journal-file').onchange=()=>{el('journal-restore').disabled=!el('journal-file').files.length;};
 el('journal-restore').onclick=async()=>{
@@ -1341,8 +1425,14 @@ el('journal-restore').onclick=async()=>{
   input.disabled=true;
   try{
     if(file.size>2_000_000) throw new Error('Journal backup exceeds 2 MB.');
-    journal=normalizeJournal(JSON.parse(await file.text()));
-    saveJournal('Journal restored from backup.');
+    const restored=normalizePaperBackup(JSON.parse(await file.text()));
+    if(!restored.tracked && journal.some(row=>row.proceeds!=null)){
+      throw new Error('Use a full paper account backup when the cash ledger contains exit fills.');
+    }
+    journal=restored.journal;
+    if(restored.tracked) tracked=restored.tracked;
+    saveJournal(restored.tracked?'Paper positions and journal restored.':'Journal restored from backup.');
+    size();
     input.value='';
   }catch(error){
     el('journal-status').textContent='Backup could not be restored. '+error.message;

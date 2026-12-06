@@ -30,3 +30,22 @@ test('paper exits keep residual stop risk and journal the realized fill',()=>{
   assert.equal(closePaperShares(partial.position,6,110,'2026-12-06','TEST').position,null);
   assert.throws(()=>closePaperShares(partial.position,7,110,'2026-12-06','TEST'),/open quantity/);
 });
+
+test('account backup restores positions and cash metadata while retaining legacy support',()=>{
+  const {normalizePaperBackup}=require('./desk.js');
+  const journal=[{date:'2026-12-04',symbol:'TEST',mode:'delivery',shares:1,entry:100,exit:102,pnl:2,r:.2,proceeds:102}];
+  const tracked={TEST:{shares:2,risk:20,entry:100,stop:90,target:120,target2:130,confirmed:true,rate:0,dp:0}};
+  assert.equal(normalizePaperBackup({version:2,journal,tracked}).journal[0].proceeds,102);
+  assert.equal(normalizePaperBackup({version:2,journal,tracked}).tracked.TEST.shares,2);
+  assert.equal(normalizePaperBackup({version:1,entries:journal}).tracked,undefined);
+  assert.throws(()=>normalizePaperBackup({version:2,journal,tracked:{TEST:{shares:-1,risk:20}}}),/invalid position/);
+});
+
+test('paper cash excludes unsettled proceeds and drawdown gates sizing',()=>{
+  const {paperRisk}=require('./desk.js');
+  const loss={pnl:-500,proceeds:500};
+  assert.equal(paperRisk([], [loss], 10000).cash,9000);
+  assert.equal(paperRisk([], [{...loss,settledOn:'2026-12-07'}], 10000).cash,9500);
+  assert.equal(paperRisk([], [loss], 10000).scale,.5);
+  assert.equal(paperRisk([], [loss,loss], 10000).scale,0);
+});

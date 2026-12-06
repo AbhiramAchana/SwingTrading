@@ -96,23 +96,45 @@ function normalizeJournal(payload) {
   const rows = Array.isArray(payload) ? payload : payload?.version === 1 ? payload.entries : null;
   if (!Array.isArray(rows) || rows.length > 5000) throw new Error('Use a journal backup with up to 5,000 fills.');
   return rows.map(row => {
-    const {date,symbol,mode,shares,entry,exit,pnl,r,plannedEntry,plannedExit,stop,modeledPnl,adherence,setup,regime} = row || {};
+    const {date,symbol,mode,shares,entry,exit,pnl,r,plannedEntry,plannedExit,stop,modeledPnl,adherence,setup,regime,proceeds,settledOn} = row || {};
     if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
         typeof symbol !== 'string' || !/^[A-Z0-9][A-Z0-9&_-]{0,27}$/.test(symbol) ||
         !['mis','delivery'].includes(mode) || !Number.isSafeInteger(shares) || shares < 1 ||
         ![entry,exit,pnl,r].every(Number.isFinite) || entry <= 0 || exit <= 0 ||
+        (proceeds!=null && !Number.isFinite(proceeds)) ||
+        (settledOn!=null && (typeof settledOn!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(settledOn)||settledOn<date)) ||
         (modeledPnl!=null && !Number.isFinite(modeledPnl)) ||
         [adherence,setup,regime].some(value=>value!=null && (typeof value!=='string'||value.length>80)) ||
         [plannedEntry,plannedExit,stop].some(value => value != null && (!Number.isFinite(value) || value <= 0))) {
       throw new Error('The backup contains an invalid fill. Journal kept unchanged.');
     }
     return {date,symbol,mode,shares,entry,exit,pnl,r,plannedEntry:plannedEntry??null,plannedExit:plannedExit??null,
-      stop:stop??null,modeledPnl:modeledPnl??null,adherence:adherence??'',setup:setup??'',regime:regime??''};
+      stop:stop??null,modeledPnl:modeledPnl??null,adherence:adherence??'',setup:setup??'',regime:regime??'',proceeds:proceeds??null,settledOn:settledOn??null};
   });
 }
 
+function normalizePaperBackup(payload) {
+  if (payload?.version !== 2) return {journal:normalizeJournal(payload)};
+  const journal=normalizeJournal(payload.journal);
+  if (!payload.tracked || Array.isArray(payload.tracked) || typeof payload.tracked!=='object') {
+    throw new Error('Paper account backup has no position list.');
+  }
+  const tracked=Object.fromEntries(Object.entries(payload.tracked).map(([ticker,row])=>{
+    const validPrice=value=>Number.isFinite(value)&&value>0;
+    if (!/^[A-Z0-9][A-Z0-9&_-]{0,27}$/.test(ticker) || !row ||
+        !Number.isSafeInteger(row.shares) || row.shares<1 || !Number.isFinite(row.risk) || row.risk<0 ||
+        (row.entry!=null && (![row.entry,row.stop,row.target,row.target2].every(validPrice) || row.stop>=row.entry)) ||
+        (row.confirmed && (!validPrice(row.entry)||!Number.isFinite(row.rate)||row.rate<0||row.rate>=1||
+          !Number.isFinite(row.dp)||row.dp<0)) || (row.mark!=null&&!validPrice(row.mark))) {
+      throw new Error('Paper account backup contains an invalid position.');
+    }
+    return [ticker,row];
+  }));
+  return {journal,tracked};
+}
+
 function journalCsv(rows) {
-  const fields=['date','symbol','mode','shares','entry','exit','stop','pnl','r','plannedEntry','plannedExit','modeledPnl','adherence','setup','regime'];
+  const fields=['date','symbol','mode','shares','entry','exit','stop','pnl','r','plannedEntry','plannedExit','modeledPnl','adherence','setup','regime','proceeds','settledOn'];
   function quote(value) {
     if(value==null) return '';
     if(typeof value==='number') return String(value);
@@ -132,9 +154,29 @@ function closePaperShares(position, shares, exit, date, symbol) {
   return {
     position:remaining?{...position,shares:remaining,risk:remaining*(entry-stop+(entry+stop)*rate/2)+dp}:null,
     fill:{date,symbol,mode:'delivery',shares,entry,exit,stop,pnl,r:pnl/initialRisk,
-      plannedEntry:entry,setup,regime}
+      plannedEntry:entry,setup,regime,proceeds:shares*exit*(1-rate/2)-dp}
   };
 }
 
-if (typeof module !== 'undefined') module.exports = {chartEma, normalizeJournal, journalCsv, closePaperShares};
+function paperRisk(positions,journal,capital) {
+  const confirmed=positions.filter(row=>row.confirmed);
+  const used=confirmed.reduce((sum,row)=>sum+row.shares*row.entry*(1+row.rate/2),0);
+  const fills=journal.filter(row=>row.proceeds!=null);
+  let realized=0;
+  let peak=0;
+  let unsettled=0;
+  for (const row of fills) {
+    realized+=row.pnl;
+    peak=Math.max(peak,realized);
+    if (!row.settledOn) unsettled+=Math.max(0,row.proceeds);
+  }
+  const fullyMarked=confirmed.every(row=>Number.isFinite(row.mark));
+  const openPnl=fullyMarked?confirmed.reduce((sum,row)=>
+    sum+row.shares*(row.mark-row.entry-(row.mark+row.entry)*row.rate/2)-row.dp,0):null;
+  const drawdown=capital>0?Math.max(0,(peak-realized-(openPnl??0))/(capital+peak)):null;
+  return {fullyMarked,cash:Math.max(0,capital+realized-used-unsettled),unsettled,drawdown,
+    scale:drawdown>=.08?0:drawdown>=.04?.5:1};
+}
+
+if (typeof module !== 'undefined') module.exports = {chartEma, normalizeJournal, journalCsv, closePaperShares, normalizePaperBackup, paperRisk};
 

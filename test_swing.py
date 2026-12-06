@@ -62,6 +62,15 @@ class SwingDeskTests(unittest.TestCase):
         self.assertEqual(strategy.applicable_flags([future,undated],"2026-12-04",historical=True), [future])
         self.assertEqual(strategy.applicable_flags([future,undated],"2026-12-04"), [future,undated])
 
+    def test_session_calendar_detects_a_missing_day_inside_a_week(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            calendar = root / "calendar.csv"
+            calendar.write_text("session\n2026-11-30\n2026-12-01\n", encoding="utf-8")
+            (root / "2026-12-01.json").write_text("{}", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "lacks 1 scheduled sessions: 2026-11-30"):
+                nse.read_history(dt.date(2026,12,1), root, 2, calendar)
+
     def test_offline_history_refuses_disconnected_market_periods(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

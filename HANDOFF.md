@@ -21,6 +21,14 @@ The Trade plan paper book now confirms a proposed entry, saves a manual price ma
 
 Browser verified confirm, mark, partial exit, final exit, and journal persistence after reload. All 7 Python and 16 Node tests passed. Replay evidence below was carried forward as delivered; the market snapshot remains December 4.
 
+## Handoff follow-through
+
+- Paper account JSON transfers positions plus journal and settlement state. Legacy journal backups remain supported when they cannot overwrite an active settlement ledger. This is manual transfer.
+- Paper sizing uses remaining cash after confirmed entries and unsettled exits. Sale proceeds are released by a manual settlement confirmation. Drawdown against the realized equity peak halves new paper risk at 4% and pauses it at 8%. It uses realized P&L alone while any open mark is missing. The paper ticket exposes quantity, entry and chase levels, stop and targets.
+- Scan and research can validate every offline session against a supplied sorted exchange calendar that covers the requested cutoff and warm-up. Added tests for a missing session inside a trading week.
+- The manual Vercel launcher stages its API and config with the snapshot. The GitHub workflow calls its optional deploy hook only after a snapshot change is pushed. Both remote paths still require the authorized Vercel project and deployment access for external verification.
+- Broker live quotes, automatic exchange settlement, live event refresh, and authenticated syncing remain unconfigured. A verified complete archive, dated rosters and event feeds, a licensed five-minute dataset, and an authorized broker/account are required to verify those workflows. No additional performance evidence was generated.
+
 ## Evidence
 
 Current-roster simulation, with survivorship bias. Starting capital Rs 100,000, modeled 0.35% round-trip costs and Rs 20 DP per sell. Nifty 50 return is price-only. The execution window is 2026-04-30 through 2026-12-04, with both curves normalized at the April 29 close.
@@ -46,5 +54,5 @@ Checks: 7 Python tests and 15 Node tests passed. Generated script syntax and git
 
 1. Confirm contiguous NSE sessions against an exchange calendar or use a supplied complete EOD archive, dated Nifty 500 rosters, and verified point-in-time corporate actions and surveillance/events. Run baseline and Stage-2 with frozen parameters over separate windows, account for realistic fees, avoid survivorship and look-ahead bias.
 2. Connect an explicitly chosen and authorized read-only Indian broker feed. Import licensed multi-year five-minute history so Focus and carry can be validated before alerts or live use. Confirm delayed-vs-live status and deduplication. No broker selection or credentials were supplied for this iteration. Existing Yahoo data and the NSE EOD scheduler remain separate from a live broker service.
-3. Finish automated event refresh, remote EOD publication, authenticated cross-device journal, paper book integration with an authorized quote source and reconciled marks for every holding, cash settlement, drawdown controls and prefilled reviewable order tickets. Leave real order submission under the account holder's control.
+3. Verify remote EOD publication with deployment access. Add automated event refresh, authenticated cross-device sync, live quotes, and broker-reconciled settlement when those services are available. Leave real order submission under the account holder's control.
 4. Keep generated snapshots and extracted data out of Git except deliberately refreshed public/index.html. Update this file with checks and results before a context or usage boundary.

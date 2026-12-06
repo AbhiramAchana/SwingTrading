@@ -22,7 +22,7 @@ python scan.py --constituents "C:\path\to\ind_nifty500list.csv"
 
 ## Publish a phone snapshot
 
-Sign in to the Vercel CLI, then run `Refresh phone site.cmd`. The script rebuilds and deploys the static snapshot. It requires Node.js/npm. Vercel receives the generated dashboard only. The scanner, API credentials, and market-data cache stay local. Position sizing runs in the browser.
+Sign in to the Vercel CLI, then run `Refresh phone site.cmd`. The script rebuilds and deploys the static snapshot. It requires Node.js/npm. Vercel receives the generated dashboard, the intraday API, and its deployment configuration. The scanner, API credentials, and market-data cache stay local. Position sizing runs in the browser.
 
 Swing Desk is for research. Targets and P&L are scenarios, and the app does not submit orders.
 
@@ -130,7 +130,7 @@ commits, create a deploy hook for `main` in the linked Vercel project and set
 it as a GitHub Actions secret named `VERCEL_DEPLOY_HOOK`. The workflow will
 call it after a successful current-session refresh. The hook stays in
 GitHub secrets. Deploy the repository root to include the intraday API.
-The older snapshot-only Vercel launcher remains suitable for static reports.
+The manual Windows launcher stages the dashboard and intraday API together.
 
 ## Focus watchlist and research
 
@@ -169,3 +169,20 @@ The output compares both exit modes, cash and portfolio risk constraints,
 closed-trade expectancy, and realized drawdown. Open positions are held at
 cost in that curve. Historical archive validation and a mark-to-market curve
 require complete point-in-time market and membership data.
+
+
+### Paper account checks
+
+Trade plan shows available paper cash, open stop risk, and drawdown for confirmed
+paper positions. Paper exit proceeds are held until explicitly marked settled in
+the journal. With incomplete manual marks, drawdown uses realized P&L. At 4%
+drawdown, new paper risk is halved. At 8%, new paper entries pause, while exits
+are available. The order ticket is a review of the NSE cash delivery scenario.
+
+Export the paper account JSON from Intraday lab to move both positions and
+journal to another device. Restoring that backup replaces both. This is a manual
+transfer. Live prices and broker settlement are separate integrations.
+
+For exact offline archive checks, supply `--session-calendar path/to/calendar.csv`
+along with `--history-dir`. Use one sorted `session` column with verified NSE
+session dates covering the replay and indicator warm-up through the cutoff.
