@@ -7,11 +7,10 @@ import sys
 from pathlib import Path
 
 VARIANTS = (
-    ("V0", "baseline", False, "fixed"),
-    ("V1", "baseline", True, "fixed"),
-    ("V2", "leader-baseline", True, "fixed"),
-    ("V3", "leadership", True, "fixed"),
-    ("V4", "leadership", True, "hybrid"),
+    ("baseline", "baseline", False, None),
+    ("risk-off-block", "baseline", True, None),
+    ("industry-rs", "baseline", False, "0"),
+    ("v2", "leadership", True, "0"),
 )
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -37,25 +36,29 @@ for window in args.window:
         parser.error("Each window requires an end date and positive session count")
     from datetime import date as date_type
     date_type.fromisoformat(date)
-    for version, rules, use_gate, mode in VARIANTS:
-        snapshot = out / f"{date}-{count}-{rules}-{int(use_gate)}.json"
-        if version != "V4":
-            command = [sys.executable, str(root/"scan.py"), "--rules",rules,
-                       "--backtest-sessions",count,"--backtest-end",date,"--no-browser",
-                       "--json-only","--result-json",str(snapshot),
-                       "--backtest-capital",args.backtest_capital,"--round-trip-cost",args.round_trip_cost,
-                       "--dp-fee",args.dp_fee]
-            if use_gate:
-                command.append("--regime-gate")
-            for option in ("history_dir","session_calendar","constituents","roster_dir","corporate_actions","risk_flags"):
-                if value := getattr(args,option):
-                    command.extend(["--"+option.replace("_","-"),str(value.resolve())])
-            subprocess.run(command,check=True,cwd=root)
+    for name, rules, block_risk_off, floor in VARIANTS:
+        snapshot = out / f"{date}-{count}-{name}.json"
+        command = [sys.executable, str(root/"scan.py"), "--rules",rules,
+                   "--backtest-sessions",count,"--backtest-end",date,"--no-browser",
+                   "--json-only","--result-json",str(snapshot),
+                   "--backtest-capital",args.backtest_capital,"--round-trip-cost",args.round_trip_cost,
+                   "--dp-fee",args.dp_fee]
+        if block_risk_off:
+            command.append("--risk-off-only")
+        if floor is not None:
+            command.extend(["--sector-floor",floor])
+        for option in ("history_dir","session_calendar","constituents","roster_dir","corporate_actions","risk_flags"):
+            if value := getattr(args,option):
+                command.extend(["--"+option.replace("_","-"),str(value.resolve())])
+        if args.risk_flags:
+            command.append("--block-flagged")
+        subprocess.run(command,check=True,cwd=root)
         data=json.loads(snapshot.read_text(encoding="utf-8"))
-        result=data["backtest"][mode]
-        rows.append({"window":window,"variant":version,"exit":mode,
-                     "first_session":result["equity"][1][0],"last_session":result["equity"][-1][0],
-                     **{key:value for key,value in result.items() if key not in ("trades","equity","by_regime")}})
+        for mode,result in data["backtest"].items():
+            rows.append({"window":window,"variant":name,"exit":mode,
+                         "first_session":result["equity"][1][0],"last_session":result["equity"][-1][0],
+                         "roster":data["constituents"],
+                         **{key:value for key,value in result.items() if key not in ("trades","equity","by_regime")}})
 with (out/"comparison.csv").open("w",newline="",encoding="utf-8") as stream:
     writer=csv.DictWriter(stream,fieldnames=list(rows[0]))
     writer.writeheader()

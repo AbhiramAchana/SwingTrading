@@ -62,3 +62,25 @@ Checks: 7 Python tests and 15 Node tests passed. Generated script syntax and git
 2. Connect an explicitly chosen and authorized read-only Indian broker feed. Import licensed multi-year five-minute history so Focus and carry can be validated before alerts or live use. Confirm delayed-vs-live status and deduplication. No broker selection or credentials were supplied for this iteration. Existing Yahoo data and the NSE EOD scheduler remain separate from a live broker service.
 3. Verify remote EOD publication with deployment access. Configure verified NSE feeds. Authenticated cross-device sync, live quotes, and broker-reconciled settlement need their respective authorized services. Leave real order submission under the account holder's control.
 4. Keep generated snapshots and extracted data out of Git except deliberately refreshed public/index.html. Update this file with checks and results before a context or usage boundary.
+
+## Replay v2 review
+
+The April 30 to December 4, 2026 fixed-exit replay returned -1.45% on
+103 baseline trades, +2.72% on 83 Risk-off-blocked trades, and -3.56% on 90
+industry-filtered trades. Nifty 50 returned +6.29%. The Risk-off gate kept full
+Choppy sizing and took zero Risk-off or unknown entries. Its fixed-exit expectancy
+was +0.076R and drawdown was 2.38%. In the older November 2021 to June 2022
+window the same gate returned -14.30% on 54 trades, versus -13.84% ungated and
+-15.12% for Nifty 50. All of these use the current roster and remain subject to
+survivorship bias. Research v2 produced zero closed trades over the matched
+20-session December sample. The requested longer continuous run failed on a
+cache gap between July 8, 2024 and October 23, 2025.
+
+Corrected hybrid breakeven to account for the remaining sell fee. Over the
+150-session baseline the revised hybrid returned -5.15% and the new single-exit
+trail returned -2.19%. The latter models one sell, arms at +1.25R, times out
+after 10 sessions unarmed, and uses the EMA trail and 20-session cap when armed.
+Baseline remains the published ruleset. No broker or verified event feed was
+configured. The local and feature-branch snapshot now show three exit modes.
+Verified ascending/descending header sorting and 12 replay metrics, with zero
+horizontal overflow at 375 px for expanded import and 850 px for Screen rules.
