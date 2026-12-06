@@ -1,4 +1,13 @@
+import {useState} from 'react';
 import { ReplayResults } from "./ReplayResults.jsx";
+
+function Disclosure({label,children,...props}) {
+  const [expanded,setExpanded]=useState(false);
+  return <details {...props} onToggle={event=>setExpanded(event.currentTarget.open)}>
+    <summary aria-expanded={expanded}>{label}</summary>
+    {children}
+  </details>;
+}
 
 export function SwingScan() {
   return (
@@ -13,10 +22,9 @@ export function SwingScan() {
         <p id="market-summary"></p>
         <p id="market-detail"></p>
       </section>
-      <details className="panel">
-        <summary>Excluded symbols and data coverage</summary>
+      <Disclosure label="Excluded symbols and data coverage" className="panel">
         <div id="exclusions"></div>
-      </details>
+      </Disclosure>
       <div className="panel">
         <h2>Ranked setups</h2>
         <div className="controls">
@@ -164,7 +172,7 @@ export function TradePlan() {
       </header>
       <div className="panel">
         <p id="levels">
-          Select a row’s Plan button to see entry, exits and position sizing.
+          Choose View plan on a Swing scan row to see entry, exits and position sizing.
         </p>
         <div className="controls">
           <label>
@@ -234,6 +242,7 @@ export function TradePlan() {
             Remove tracked position
           </button>
         </div>
+        <p id="track-status" role="status"></p>
         <div className="controls">
           <a
             id="company"
@@ -251,6 +260,7 @@ export function TradePlan() {
         <p id="book-marks"></p>
         <p id="book-cash"></p>
         <ul id="paper-book"></ul>
+        <button id="reset-paper-account" type="button" disabled>Reset paper account on this device</button>
         <p id="book-status" role="status"></p>
       </section>
     </section>
@@ -294,8 +304,7 @@ export function IntradayLab() {
         </div>
         <p id="focus-progress" role="status"></p>
         <div id="focus-results" className="metrics"></div>
-        <details>
-          <summary>Focus strategy rules</summary>
+        <Disclosure label="Focus strategy rules">
           <p>
             Uses the next session after the daily scan. Requires the stock and
             Nifty BeES benchmark ETF above session VWAP, at least 15 prior
@@ -305,7 +314,7 @@ export function IntradayLab() {
             paper scenario, with estimated NSE fees and 0.05% slippage per side.
             Delivery carry is evaluated at 15:20 from the last completed bar.
           </p>
-        </details>
+        </Disclosure>
       </section>
       <div className="panel">
         <h2>Legacy single-stock ORB sandbox</h2>
@@ -348,8 +357,7 @@ export function IntradayLab() {
         </form>
         <p id="day-selected" role="status"></p>
         <p id="day-source" role="status"></p>
-        <details>
-          <summary>Import bars from another provider</summary>
+        <Disclosure label="Import bars from another provider">
           <p>
             Load a CSV with{" "}
             <code>symbol,timestamp,open,high,low,close,volume</code>. Timestamps
@@ -362,7 +370,7 @@ export function IntradayLab() {
             accept=".csv,text/csv"
             aria-label="Five-minute NSE bars CSV"
           />
-        </details>
+        </Disclosure>
         <div className="controls">
           <label>
             Risk per setup ₹{" "}

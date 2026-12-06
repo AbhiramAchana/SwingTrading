@@ -5,6 +5,7 @@ import datetime as dt
 import io
 import json
 import math
+import re
 import tempfile
 import urllib.error
 import urllib.request
@@ -157,6 +158,34 @@ def stock_history(symbol, sessions, count=60, strict=False, actions=None):
         bars.append([date, high, low, close, volume, opening, turnover])
         prior_close, prior_isin = close, isin
     return "screened", bars
+
+
+BOARD_MEETINGS = "https://www.nseindia.com/api/corporate-board-meetings?index=equities"
+
+
+def board_earnings(session, payload=None):
+    """Return recent official result announcements known at the scan cutoff."""
+    if payload is None:
+        request = urllib.request.Request(BOARD_MEETINGS, headers={
+            "User-Agent": "Mozilla/5.0", "Accept": "application/json",
+        })
+        with urllib.request.urlopen(request, timeout=12) as response:
+            payload = json.load(response)
+    if not isinstance(payload, list) or not payload or not isinstance(payload[0], dict) or "bm_symbol" not in payload[0]:
+        raise ValueError("Unexpected NSE board meeting response")
+    cutoff = dt.date.fromisoformat(session)
+    flags = {}
+    for row in payload:
+        exchange_text = " ".join((row.get("bm_purpose") or "", row.get("bm_desc") or ""))
+        if not re.search(r"\b(?:financial|quarterly|audited|unaudited)\s+(?:financial\s+)?results?\b", exchange_text, re.I):
+            continue
+        event = dt.datetime.strptime(row["bm_date"], "%d-%b-%Y").date()
+        published = dt.datetime.strptime(row["bm_timestamp"], "%d-%b-%Y %H:%M:%S").date()
+        symbol = row["bm_symbol"]
+        if published <= cutoff and 0 <= (event-cutoff).days <= 10:
+            flags.setdefault(symbol, {})[event] = {"type":"earnings","date":event.isoformat(),
+                "known_on":session,"source":"NSE board meetings"}
+    return {symbol:list(rows.values()) for symbol,rows in flags.items()}
 
 
 def closing_marks(sessions, symbols):

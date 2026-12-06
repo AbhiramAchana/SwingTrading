@@ -128,7 +128,7 @@ The dashboard does not transmit imported CSVs or place orders.
 
 ## Automatic post-close build
 
-The `Refresh NSE swing dashboard` workflow runs daily at 17:17 and 18:17 IST
+The `Refresh NSE swing dashboard` workflow runs daily at 17:30 and 18:30 IST
 once it is on GitHub's default `main` branch. GitHub may start scheduled
 runs later. It checks for the current final NSE cash and index files, keeps
 the existing dashboard when the exchange has no final file, and commits
@@ -224,3 +224,35 @@ HTML report, run the Vite build first and then `python scan.py`. Python embeds
 the new scan snapshot into the inlined React build. Existing browser
 paper-account storage keys and backup formats carry forward. The offline
 file supports CSV import, while live bar downloads need the app server.
+
+Historical replay includes a frozen research comparison for the December 2026
+windows. The 150-session view isolates the regime and industry filters. The
+20-session view compares baseline with the full Stage-2 rules. The daily
+snapshot refresh updates the active replay cards independently of this evidence.
+
+### Intraday and NSE event sources
+
+The optional DhanHQ candle adapter is selected on the server with
+`INTRADAY_PROVIDER=dhan`. Configure `DHAN_ACCESS_TOKEN` and
+`DHAN_NSE_SECURITY_IDS`, a JSON object mapping NSE tickers (including
+`NIFTYBEES`) to verified Dhan security IDs. Protect the deployment before
+enabling broker-backed data and confirm that the account's data terms allow
+your deployment. The public demo uses Yahoo when no provider is selected.
+Dhan mode returns its own errors and never substitutes Yahoo.
+
+The scheduled current-session scan uses `--nse-earnings` to check official
+board announcements for results within ten calendar days and cash bhavcopy
+series BE/BZ for trade-for-trade. The official board feed is current only.
+Historical replay still needs dated event sources, and ASM/GSM need the
+separate verified surveillance feed.
+
+### ICICI Direct Breeze candles
+
+For an authorized private deployment, set `INTRADAY_PROVIDER=breeze` and
+configure the server variables `BREEZE_API_KEY`, `BREEZE_SESSION_TOKEN` and
+`BREEZE_NSE_STOCK_CODES`. The last value maps NSE tickers, including
+`NIFTYBEES`, to verified ICICI Direct stock codes from the Breeze
+instrument list. The adapter uses the authenticated historical candle
+endpoint and divides longer relative-volume windows into requests below
+the documented candle limit. It exposes the selected provider in the
+response header. Confirm the account's data terms before enabling it.

@@ -1,3 +1,4 @@
+import { money, quantity } from './format.mjs';
 import {parseIntraday,replaySession,labelMinute} from '../intraday.mjs';
 import {tickerQuery,findCompanies} from '../symbols.mjs';
 import {cashFee,vwapThrough,sameSlotRvol,replayFocus} from '../focus.mjs';
@@ -53,7 +54,6 @@ export function mountDesk(root, data, present) {
     tracked=Object.fromEntries(Object.entries(saved||{}).filter(([,row])=>
       row && Number.isFinite(row.risk) && row.risk>=0 && Number.isSafeInteger(row.shares) && row.shares>0));
   } catch {}
-  const money = value => '₹' + value.toLocaleString('en-IN',{maximumFractionDigits:2});
   const pct = n => n == null ? 'Unavailable' : num(100*n)+'%';
   function currentPaperMark(ticker,row){
     return paperMark(row,data?.closing_marks?.[ticker],data?.session);
@@ -77,6 +77,7 @@ export function mountDesk(root, data, present) {
     el('book-marks').textContent=marked.length+' of '+positions.filter(row=>row.confirmed).length+
       ' open paper positions marked'+(marked.length?' · Estimated unrealized net '+money(openNet):'');
     el('heat').textContent=positions.length+(positions.length===1?' tracked simulation · ':' tracked simulations · ')+money(total)+' total modeled stop risk'+(capital>0?' ('+pct(total/capital)+' of account)':'')+(total>capital*.03 || breached.length || positions.length>6?' · Heat limit exceeded':'')+(breached.length?' · Concentration: '+breached.join(', '):'');
+    el('reset-paper-account').disabled=!positions.length&&!journal.length;
     const book=el('paper-book');
     present('paper-book',{
       positions:Object.entries(tracked).map(([ticker,row])=>({
@@ -150,6 +151,8 @@ export function mountDesk(root, data, present) {
     el('track').disabled=true;
     el('track').textContent='Track simulated position';
     el('untrack').disabled=!tracked[r.ticker]||Boolean(tracked[r.ticker].confirmed);
+    el('track-status').textContent=tracked[r.ticker]?.confirmed?
+      'This entry is already confirmed. Use Tracked paper positions below to update it or record an exit.':'';
     eligible=false;
     el('ticket').hidden=true;
     if(reason){el('pnl').textContent='Sizing unavailable. '+reason; return;}
@@ -157,7 +160,7 @@ export function mountDesk(root, data, present) {
     const shares = Math.max(0,Math.floor(Math.min((riskBudget-dp)/lossPerShare,account.cash/(entry*(1+rate/2)))));
     const stopRisk=shares*lossPerShare+(shares?dp:0);
     const pnl=(target, quantity)=>quantity*(target-entry-(entry+target)*rate/2)-(quantity?dp:0);
-    el('pnl').textContent = shares+' shares · T1 '+money(t1)+' · T2 '+money(t2)+' · '+num(rr)+'R gross at T1 · Net all-out T1 '+money(pnl(t1,shares))+' · Net all-out T2 '+money(pnl(t2,shares))+(mode==='hybrid' && shares>=2?' · Net half T1 / half T2 '+money(pnl(t1,Math.floor(shares/2))+pnl(t2,Math.ceil(shares/2))):'')+' · Modeled stop loss '+money(stopRisk)+'. Gaps may increase the loss.';
+    el('pnl').textContent = quantity(shares,'share')+' · T1 '+money(t1)+' · T2 '+money(t2)+' · '+num(rr)+'R gross at T1 · Net all-out T1 '+money(pnl(t1,shares))+' · Net all-out T2 '+money(pnl(t2,shares))+(mode==='hybrid' && shares>=2?' · Net half T1 / half T2 '+money(pnl(t1,Math.floor(shares/2))+pnl(t2,Math.ceil(shares/2))):'')+' · Modeled stop loss '+money(stopRisk)+'. Gaps may increase the loss.';
     const others=Object.entries(tracked).filter(([ticker])=>ticker!==r.ticker).map(([,value])=>value);
     if(!tracked[r.ticker]?.confirmed && shares && others.length<(r.slots || 6) && others.filter(row=>r.industry && row.industry===r.industry).length<2 && others.reduce((sum,row)=>sum+row.risk,0)+stopRisk<=capital*.03){
       eligible={risk:stopRisk,shares,industry:r.industry,date:data.session,entry,stop:r.stop,target:t1,target2:t2,rate,dp,setup:r.setup,regime:r.regime};
@@ -207,7 +210,7 @@ export function mountDesk(root, data, present) {
     if (r.industry) el('levels').textContent += ' Industry '+r.industry+
       (r.sector_rs==null?'.':' · 20-session industry proxy return '+num(100*r.sector_rs)+' percentage points vs Nifty 50.');
     el('fill').value=num(r.entry);
-    el('flags').textContent = r.flags.length ? r.flags.map(flag=>flag.type+' '+flag.date+' ('+flag.source+')').join(' · ') : data.flags_loaded?'No matching event in the supplied file. Check coverage.':'Event and surveillance coverage unavailable.';
+    el('flags').textContent = r.flags.length ? r.flags.map(flag=>flag.type+' '+flag.date+' ('+flag.source+')').join(' · ') : data.flags_loaded?'No matching event in the supplied file. Check coverage.':data.nse_earnings_loaded?'NSE earnings and cash-series checks loaded. ASM and GSM coverage unavailable.':'Event and surveillance coverage unavailable.';
     size();
     selectView('plan');
   }
@@ -454,7 +457,7 @@ export function mountDesk(root, data, present) {
   async function fetchFocusBars(symbol) {
     const response=await fetch('/api/intraday?history=rvol&symbol='+encodeURIComponent(symbol));
     if(!response.ok) throw new Error(symbol+' data unavailable.');
-    return parseIntraday(await response.text());
+    return {bars:parseIntraday(await response.text()),source:response.headers.get('X-Market-Data-Source')||'market-data provider'};
   }
   function focusSettings() {
     return {capital:Number(el('capital').value),riskRate:Number(el('risk-pct').value)/100,
@@ -491,7 +494,7 @@ export function mountDesk(root, data, present) {
     present('focus-results',{cards:[]});
     el('focus-progress').textContent='Loading the watchlist and benchmark ETF…';
     try{
-      const market=await fetchFocusBars('NIFTYBEES');
+      const {bars:market,source}=await fetchFocusBars('NIFTYBEES');
       const session=market.filter(row=>row.date>data.session).at(-1);
       if(!session){
         el('focus-progress').textContent='Awaiting the first NSE session after '+data.session+'. Showing the watchlist from that scan.';
@@ -502,7 +505,8 @@ export function mountDesk(root, data, present) {
       for(let i=0;i<focus.length;i+=3){
         const cards=await Promise.all(focus.slice(i,i+3).map(async plan=>{
           try{
-            const history=await fetchFocusBars(plan.ticker);
+            const {bars:history,source:stockSource}=await fetchFocusBars(plan.ticker);
+            if(stockSource!==source) throw new Error('Market data sources do not match.');
             const current=history.find(row=>row.date===session.date);
             return focusCard(plan,current?replayFocus(current,plan,history,session,settings):
                {date:session.date,status:'No stock bars for the benchmark session'},current,history);
@@ -511,7 +515,7 @@ export function mountDesk(root, data, present) {
         collected.push(...cards);
         present('focus-results',{cards:[...collected]});
       }
-      el('focus-progress').textContent='Session '+session.date+' · Completed Yahoo Finance bars · Nifty BeES used as the VWAP benchmark proxy.';
+      el('focus-progress').textContent='Session '+session.date+' · Completed '+source+' bars · Nifty BeES used as the VWAP benchmark proxy.';
     } catch(error){el('focus-progress').textContent=error.message;}
     finally{el('focus-run').disabled=false;}
   }
@@ -546,7 +550,7 @@ export function mountDesk(root, data, present) {
     const drag=comparable.reduce((sum,row)=>sum+((row.entry-row.plannedEntry)+(row.plannedExit-row.exit))*row.shares,0);
     el('journal-summary').textContent=journal.length ?
       journal.length+(journal.length===1?' fill · Net ':' fills · Net ')+money(total)+' · Average '+num(journal.reduce((sum,row)=>sum+row.r,0)/journal.length)+'R · Win rate '+pct(journal.filter(row=>row.pnl>0).length/journal.length)+
-      (comparable.length?' · Gross execution drag '+money(drag)+' across '+comparable.length+' fills with planned prices.':'')+(modeled.length?' · Actual less modeled net P&L '+money(modelDelta)+' across '+modeled.length+' fills.':'') :
+      (comparable.length?' · Gross execution drag '+money(drag)+' across '+quantity(comparable.length,'fill')+' with planned prices.':'')+(modeled.length?' · Actual less modeled net P&L '+money(modelDelta)+' across '+quantity(modeled.length,'fill')+'.':'') :
       'No fills recorded on this device.';
     el('journal-export').disabled=!journal.length&&!Object.keys(tracked).length;
     el('journal-csv').disabled=!journal.length;
@@ -622,6 +626,20 @@ export function mountDesk(root, data, present) {
       el('journal-restore').disabled=!input.files.length;
     }
   };
+  listen(el('reset-paper-account'),'click',()=>{
+    if(!window.confirm('Reset the paper account on this device? Open positions and journal fills will be cleared.')) return;
+    try {
+      localStorage.setItem(paperStorage,JSON.stringify({tracked:{},journal:[]}));
+    } catch {
+      el('book-status').textContent='The paper account could not be reset because browser storage is unavailable.';
+      return;
+    }
+    tracked={};
+    journal=[];
+    displayJournal();
+    size();
+    el('book-status').textContent='Paper account reset on this device.';
+  });
   displayJournal();
   heat();
 
