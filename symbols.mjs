@@ -19,4 +19,4 @@ function findCompanies(catalog, value, limit = 8) {
   return results.sort((a,b)=>a.rank-b.rank || a.symbol.localeCompare(b.symbol)).slice(0,limit);
 }
 
-if (typeof module !== 'undefined') module.exports = {tickerQuery,findCompanies};
+export { tickerQuery,findCompanies };

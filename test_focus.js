@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {cashFee,focusSizing,vwapThrough,sameSlotRvol,replayFocus,settleCarry}=require('./focus.js');
+const {cashFee,focusSizing,vwapThrough,sameSlotRvol,replayFocus,settleCarry}=require('./focus.mjs');
 const rules={capital:100000,riskRate:.005,allocation:.2,dp:20,slippage:.0005,hold:true};
 const bar=(open,high,low,close,volume=100)=>({open,high,low,close,volume});
 

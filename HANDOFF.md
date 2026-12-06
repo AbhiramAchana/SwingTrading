@@ -61,7 +61,7 @@ Checks: 7 Python tests and 15 Node tests passed. Generated script syntax and git
 1. Confirm contiguous NSE sessions against an exchange calendar or use a supplied complete EOD archive, dated Nifty 500 rosters, and verified point-in-time corporate actions and surveillance/events. Run baseline and Stage-2 with frozen parameters over separate windows, account for realistic fees, avoid survivorship and look-ahead bias.
 2. Connect an explicitly chosen and authorized read-only Indian broker feed. Import licensed multi-year five-minute history so Focus and carry can be validated before alerts or live use. Confirm delayed-vs-live status and deduplication. No broker selection or credentials were supplied for this iteration. Existing Yahoo data and the NSE EOD scheduler remain separate from a live broker service.
 3. Verify remote EOD publication with deployment access. Configure verified NSE feeds. Authenticated cross-device sync, live quotes, and broker-reconciled settlement need their respective authorized services. Leave real order submission under the account holder's control.
-4. Keep generated snapshots and extracted data out of Git except deliberately refreshed public/index.html. Update this file with checks and results before a context or usage boundary.
+4. Keep generated snapshots and extracted data out of Git except deliberately refreshed public/snapshot.json. Update this file with checks and results before a context or usage boundary.
 
 ## Replay v2 review
 
@@ -84,3 +84,14 @@ Baseline remains the published ruleset. No broker or verified event feed was
 configured. The local and feature-branch snapshot now show three exit modes.
 Verified ascending/descending header sorting and 12 replay metrics, with zero
 horizontal overflow at 375 px for expanded import and 850 px for Screen rules.
+
+
+## React migration
+
+All five dashboard views and the dynamic scan, replay, intraday, chart, paper
+book, and journal results render within the React application. The existing
+calculation modules are native ES modules shared by the client and tests. The
+controller retains input wiring, hash navigation, storage and asynchronous
+market-data orchestration. Vercel builds the UI with Vite, while the scheduled
+Python scan updates public/snapshot.json. An inlined React build supports
+standalone Python HTML exports. The browser storage keys are unchanged.

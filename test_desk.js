@@ -1,6 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {normalizeJournal,journalCsv}=require('./desk.js');
+const {normalizeJournal,journalCsv}=require('./desk.mjs');
 
 const fill={date:'2026-12-04',symbol:'M&M',mode:'delivery',shares:2,entry:100,exit:105,pnl:8,r:.5};
 test('journal roundtrips legacy fills and preserves modeled execution fields',()=>{
@@ -20,7 +20,7 @@ test('journal CSV neutralizes formula-like strings and escapes quotes',()=>{
 });
 
 test('paper exits keep residual stop risk and journal the realized fill',()=>{
-  const {closePaperShares}=require('./desk.js');
+  const {closePaperShares}=require('./desk.mjs');
   const position={confirmed:true,shares:10,entry:100,stop:90,rate:0,dp:20,target:120};
   const partial=closePaperShares(position,4,120,'2026-12-06','TEST');
   assert.equal(partial.position.shares,6);
@@ -32,7 +32,7 @@ test('paper exits keep residual stop risk and journal the realized fill',()=>{
 });
 
 test('account backup restores positions and cash metadata while retaining legacy support',()=>{
-  const {normalizePaperBackup}=require('./desk.js');
+  const {normalizePaperBackup}=require('./desk.mjs');
   const journal=[{date:'2026-12-04',symbol:'TEST',mode:'delivery',shares:1,entry:100,exit:102,pnl:2,r:.2,proceeds:102}];
   const tracked={TEST:{shares:2,risk:20,entry:100,stop:90,target:120,target2:130,confirmed:true,rate:0,dp:0}};
   assert.equal(normalizePaperBackup({version:2,journal,tracked}).journal[0].proceeds,102);
@@ -42,7 +42,7 @@ test('account backup restores positions and cash metadata while retaining legacy
 });
 
 test('paper cash excludes unsettled proceeds and drawdown gates sizing',()=>{
-  const {paperRisk}=require('./desk.js');
+  const {paperRisk}=require('./desk.mjs');
   const loss={pnl:-500,proceeds:500};
   assert.equal(paperRisk([], [loss], 10000).cash,9000);
   assert.equal(paperRisk([], [{...loss,settledOn:'2026-12-07'}], 10000).cash,9500);
@@ -51,7 +51,7 @@ test('paper cash excludes unsettled proceeds and drawdown gates sizing',()=>{
 });
 
 test('paper marks prefer newer compatible NSE closes and preserve manual marks across basis breaks',()=>{
-  const {paperMark}=require('./desk.js');
+  const {paperMark}=require('./desk.mjs');
   const position={confirmed:true,confirmedDate:'2026-12-01',mark:105,markDate:'2026-12-02'};
   assert.deepEqual(paperMark(position,[110,'2026-12-01'],'2026-12-03'),
     {price:110,date:'2026-12-03',source:'NSE close'});

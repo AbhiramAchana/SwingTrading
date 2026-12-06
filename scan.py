@@ -7,6 +7,7 @@ import io
 import json
 import math
 import pathlib
+import tempfile
 import statistics
 import urllib.parse
 import urllib.request
@@ -288,15 +289,16 @@ def scan(args):
 
 
 def report(result, name="Latest scan.html"):
-    template = (ROOT / "dashboard.html").read_text(encoding="utf-8")
-    script = (ROOT / "intraday.js").read_text(encoding="utf-8-sig")
-    template = template.replace("/*INTRADAY_MODULE*/", script)
-    template = template.replace("/*SYMBOLS_MODULE*/", (ROOT / "symbols.js").read_text(encoding="utf-8-sig"))
-    template = template.replace("/*FOCUS_MODULE*/", (ROOT / "focus.js").read_text(encoding="utf-8-sig"))
-    template = template.replace("/*DESK_MODULE*/", (ROOT / "desk.js").read_text(encoding="utf-8"))
+    built = ROOT / "dist" / "index.html"
+    if not built.is_file():
+        raise RuntimeError("Build the React dashboard with npm ci and npm run build before exporting HTML")
+    template = built.read_text(encoding="utf-8")
+    marker = '<script type="application/json" id="scan-snapshot">null</script>'
+    if marker not in template:
+        raise RuntimeError("The React build does not contain the standalone snapshot marker")
     data = json.dumps(result, ensure_ascii=False).replace("<", "\\u003c")
     path = ROOT / name
-    path.write_text(template.replace("/*SCAN_DATA*/ null", data), encoding="utf-8")
+    path.write_text(template.replace(marker, marker.replace(">null<", f">{data}<"), 1), encoding="utf-8")
     return path
 
 
@@ -353,7 +355,19 @@ def main():
         result = scan(args)
         path = None if args.json_only else report(result, args.report_name)
         if args.result_json:
-            args.result_json.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=args.result_json.parent,
+                                             suffix=".tmp", delete=False) as stream:
+                snapshot = pathlib.Path(stream.name)
+                try:
+                    json.dump(result, stream, ensure_ascii=False)
+                except (OSError, ValueError):
+                    stream.close()
+                    snapshot.unlink(missing_ok=True)
+                    raise
+            try:
+                snapshot.replace(args.result_json)
+            finally:
+                snapshot.unlink(missing_ok=True)
     except (OSError, ValueError, RuntimeError) as error:
         parser.exit(1, f"Scan failed: {error}\nAny previous report was kept.\n")
     print(f"Saved {path or args.result_json}", flush=True)

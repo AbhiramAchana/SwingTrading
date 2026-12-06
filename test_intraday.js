@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {parseIntraday,replaySession}=require('./intraday.js');
+const {parseIntraday,replaySession}=require('./intraday.mjs');
 const header='symbol,timestamp,open,high,low,close,volume';
 const line=(minute,prices)=>'TEST,2026-12-04T'+minute+':00+05:30,'+prices;
 const range=[line('09:15','100,101,99,100,100'),line('09:20','100,102,100,101,100'),line('09:25','101,102,100,101,100')];

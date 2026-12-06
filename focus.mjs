@@ -159,4 +159,4 @@ function settleCarry(trade, dailyBars, settings) {
   return {...trade,status:'Carry open · later daily bars required'};
 }
 
-if(typeof module!=='undefined') module.exports={cashFee,focusSizing,vwapThrough,sameSlotRvol,replayFocus,settleCarry};
+export { cashFee,focusSizing,vwapThrough,sameSlotRvol,replayFocus,settleCarry };

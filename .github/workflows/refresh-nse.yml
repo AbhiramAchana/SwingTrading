@@ -70,20 +70,20 @@ jobs:
                 inputs+=(--corporate-actions "$feed_dir/actions.csv")
               fi
             fi
-            python scan.py --no-browser --publish-dir public --require-session "$session" --backtest-sessions 24 --allow-replay-failure "${inputs[@]}"
+            python scan.py --no-browser --json-only --result-json public/snapshot.json --require-session "$session" --backtest-sessions 24 --allow-replay-failure "${inputs[@]}"
           fi
       - name: Push updated dashboard
         id: push
         if: steps.scan.outputs.available == 'true'
         shell: bash
         run: |
-          if git diff --quiet -- public/index.html; then
+          if git diff --quiet -- public/snapshot.json; then
             echo 'published=false' >> "$GITHUB_OUTPUT"
             exit 0
           fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -- public/index.html
+          git add -- public/snapshot.json
           git diff --cached --check
           git commit -m "Refresh NSE swing dashboard"
           git push origin HEAD:main
