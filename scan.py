@@ -280,6 +280,7 @@ def scan(args):
         "constituents": "Dated constituent archive" if args.roster_dir else "User-supplied CSV" if args.constituents else "Nifty Indices",
         "point_in_time_roster": bool(args.roster_dir),
         "ticker_catalog": [[symbol, stock["name"]] for symbol, stock in catalog_on(session).items()],
+        "closing_marks": nse.closing_marks(sessions, current_roster) if sessions else {},
         "price_source": "NSE official cash bhavcopy and index closes" if sessions else "Yahoo Finance daily OHLCV",
     }
 

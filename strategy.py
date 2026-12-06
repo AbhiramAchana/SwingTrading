@@ -133,7 +133,10 @@ def corporate_actions(path):
     result = {}
     if path:
         with path.open(newline="", encoding="utf-8-sig") as stream:
-            for row in csv.DictReader(stream):
+            reader = csv.DictReader(stream)
+            if not {"symbol","ex_date","price_factor","source"}.issubset(reader.fieldnames or ()):
+                raise ValueError("Corporate action CSV is missing required columns")
+            for row in reader:
                 factor = float(row["price_factor"])
                 key = (row["symbol"].strip(), row["ex_date"].strip())
                 if not key[0] or not row["source"].strip() or not math.isfinite(factor) or factor <= 0 or key in result:
@@ -147,7 +150,10 @@ def risk_flags(path):
     result = defaultdict(list)
     if path:
         with path.open(newline="", encoding="utf-8-sig") as stream:
-            for row in csv.DictReader(stream):
+            reader = csv.DictReader(stream)
+            if not {"symbol","date","type","source"}.issubset(reader.fieldnames or ()):
+                raise ValueError("Risk flag CSV is missing required columns")
+            for row in reader:
                 start = date.fromisoformat(row["date"])
                 if row.get("known_on"):
                     date.fromisoformat(row["known_on"])

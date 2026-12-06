@@ -50,9 +50,15 @@ An older survivorship-biased window (2021-11-11 to 2022-06-17) screened 371 of t
 
 Checks: 7 Python tests and 15 Node tests passed. Generated script syntax and git diff whitespace checks passed.
 
-## Resume
+## Final local verification
+
+- The preview now includes 495 Dec 4 NSE closing marks. The paper book accepts a newer mark only across a continuous compatible price basis. It keeps manual marks otherwise. No change was made to strategy thresholds or historical returns.
+- Scheduled publishing accepts optional verified HTTPS event and corporate-action feeds. Downloads and schema validation fail the scheduled build before it publishes. No event or corporate-action source has been configured in this environment.
+- 9 Python tests and 19 Node tests passed. Generated dashboard JavaScript parsed and the local preview returned HTTP 200. The network-dependent scan could not resolve the roster host, so the preview uses the existing Dec 4 scan payload plus verified marks from the local cash archive. The hosted workflow still needs a real GitHub run.
+
+## External dependencies
 
 1. Confirm contiguous NSE sessions against an exchange calendar or use a supplied complete EOD archive, dated Nifty 500 rosters, and verified point-in-time corporate actions and surveillance/events. Run baseline and Stage-2 with frozen parameters over separate windows, account for realistic fees, avoid survivorship and look-ahead bias.
 2. Connect an explicitly chosen and authorized read-only Indian broker feed. Import licensed multi-year five-minute history so Focus and carry can be validated before alerts or live use. Confirm delayed-vs-live status and deduplication. No broker selection or credentials were supplied for this iteration. Existing Yahoo data and the NSE EOD scheduler remain separate from a live broker service.
-3. Verify remote EOD publication with deployment access. Add automated event refresh, authenticated cross-device sync, live quotes, and broker-reconciled settlement when those services are available. Leave real order submission under the account holder's control.
+3. Verify remote EOD publication with deployment access. Configure verified NSE feeds. Authenticated cross-device sync, live quotes, and broker-reconciled settlement need their respective authorized services. Leave real order submission under the account holder's control.
 4. Keep generated snapshots and extracted data out of Git except deliberately refreshed public/index.html. Update this file with checks and results before a context or usage boundary.

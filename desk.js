@@ -158,6 +158,16 @@ function closePaperShares(position, shares, exit, date, symbol) {
   };
 }
 
+function paperMark(position, market, session) {
+  if (!position.confirmed) return null;
+  const manual=Number.isFinite(position.mark);
+  const basisDate=position.markDate || position.confirmedDate;
+  if (market && session>basisDate && market[1]<=basisDate && Number.isFinite(market[0]) && market[0]>0) {
+    return {price:market[0],date:session,source:'NSE close'};
+  }
+  return manual?{price:position.mark,date:position.markDate,source:'Manual mark'}:null;
+}
+
 function paperRisk(positions,journal,capital) {
   const confirmed=positions.filter(row=>row.confirmed);
   const used=confirmed.reduce((sum,row)=>sum+row.shares*row.entry*(1+row.rate/2),0);
@@ -178,5 +188,5 @@ function paperRisk(positions,journal,capital) {
     scale:drawdown>=.08?0:drawdown>=.04?.5:1};
 }
 
-if (typeof module !== 'undefined') module.exports = {chartEma, normalizeJournal, journalCsv, closePaperShares, normalizePaperBackup, paperRisk};
+if (typeof module !== 'undefined') module.exports = {chartEma, normalizeJournal, journalCsv, closePaperShares, normalizePaperBackup, paperRisk, paperMark};
 

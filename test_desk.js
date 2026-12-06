@@ -49,3 +49,13 @@ test('paper cash excludes unsettled proceeds and drawdown gates sizing',()=>{
   assert.equal(paperRisk([], [loss], 10000).scale,.5);
   assert.equal(paperRisk([], [loss,loss], 10000).scale,0);
 });
+
+test('paper marks prefer newer compatible NSE closes and preserve manual marks across basis breaks',()=>{
+  const {paperMark}=require('./desk.js');
+  const position={confirmed:true,confirmedDate:'2026-12-01',mark:105,markDate:'2026-12-02'};
+  assert.deepEqual(paperMark(position,[110,'2026-12-01'],'2026-12-03'),
+    {price:110,date:'2026-12-03',source:'NSE close'});
+  assert.deepEqual(paperMark(position,[55,'2026-12-03'],'2026-12-03'),
+    {price:105,date:'2026-12-02',source:'Manual mark'});
+  assert.equal(paperMark({confirmed:true,confirmedDate:'2026-12-03'},[55,'2026-12-03'],'2026-12-03'),null);
+});

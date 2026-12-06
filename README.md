@@ -186,3 +186,16 @@ transfer. Live prices and broker settlement are separate integrations.
 For exact offline archive checks, supply `--session-calendar path/to/calendar.csv`
 along with `--history-dir`. Use one sorted `session` column with verified NSE
 session dates covering the replay and indicator warm-up through the cutoff.
+
+
+Scheduled refresh can import private, verified HTTPS CSV feeds through GitHub
+Actions secrets `NSE_VERIFIED_EVENT_CSV_URL` and `NSE_VERIFIED_ACTION_CSV_URL`.
+The event feed must include point-in-time `known_on` information for replay
+blocking. Configured download or validation failures leave the prior snapshot
+in place. Restrict the event source to information that may appear in a public
+snapshot. Leave the configuration blank if no verified feed is available.
+
+The paper book uses a newer compatible NSE daily close when available, including
+for Nifty 500 holdings that dropped out of the shortlist. The price basis
+must reach the entry or the last manually reconciled mark. The book shows the
+price date and source. A manual mark can cover holdings outside that daily feed.

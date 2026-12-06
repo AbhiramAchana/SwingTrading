@@ -159,6 +159,25 @@ def stock_history(symbol, sessions, count=60, strict=False, actions=None):
     return "screened", bars
 
 
+def closing_marks(sessions, symbols):
+    """Latest EQ closes with the earliest compatible session in the loaded window."""
+    dates = sessions[-60:]
+    marks = {}
+    for symbol in symbols:
+        latest = dates[-1][1]["securities"].get(symbol)
+        if not latest or latest[8] != "EQ":
+            continue
+        basis_start, next_bar = dates[-1][0], latest
+        for day, session in reversed(dates[:-1]):
+            bar = session["securities"].get(symbol)
+            if (not bar or bar[8] != "EQ" or bar[5] != next_bar[5] or
+                    not math.isclose(bar[2], next_bar[4], abs_tol=.1, rel_tol=.001)):
+                break
+            basis_start, next_bar = day, bar
+        marks[symbol] = [latest[2], basis_start]
+    return marks
+
+
 def read_history(cutoff, directory, count, calendar=None):
     if calendar:
         with calendar.open(encoding="utf-8-sig", newline="") as stream:

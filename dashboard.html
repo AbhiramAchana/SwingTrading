@@ -244,8 +244,14 @@ try {
 } catch {}
 const money = value => '₹' + value.toLocaleString('en-IN',{maximumFractionDigits:2});
 const pct = n => n == null ? 'Unavailable' : num(100*n)+'%';
+function currentPaperMark(ticker,row){
+  return paperMark(row,data?.closing_marks?.[ticker],data?.session);
+}
+function markedPaperPositions(){
+  return Object.entries(tracked).map(([ticker,row])=>({...row,mark:currentPaperMark(ticker,row)?.price}));
+}
 function heat() {
-  const positions = Object.values(tracked);
+  const positions = markedPaperPositions();
   const total = positions.reduce((sum,row)=>sum+row.risk,0);
   const capital=Number(el('capital').value);
   const account=paperRisk(positions,journal,capital);
@@ -258,7 +264,7 @@ function heat() {
   const marked=positions.filter(row=>row.confirmed && Number.isFinite(row.mark));
   const openNet=marked.reduce((sum,row)=>sum+row.shares*(row.mark-row.entry-(row.mark+row.entry)*row.rate/2)-row.dp,0);
   el('book-marks').textContent=marked.length+' of '+positions.filter(row=>row.confirmed).length+
-    ' open paper positions marked manually'+(marked.length?' · Estimated unrealized net '+money(openNet):'');
+    ' open paper positions marked'+(marked.length?' · Estimated unrealized net '+money(openNet):'');
   el('heat').textContent=positions.length+' tracked simulations · '+money(total)+' total modeled stop risk'+(capital>0?' ('+pct(total/capital)+' of account)':'')+(total>capital*.03 || breached.length || positions.length>6?' · Heat limit exceeded':'')+(breached.length?' · Concentration: '+breached.join(', '):'');
   const book=el('paper-book');
   book.replaceChildren(...Object.entries(tracked).map(([ticker, row])=>{
@@ -268,11 +274,11 @@ function heat() {
     const levels=row.entry==null?' · Saved sizing only':
       ' · Tracked '+row.date+' · Proposed entry '+money(row.entry)+' · Stop '+money(row.stop)+
       ' · T1 '+money(row.target)+' · T2 '+money(row.target2);
-    const mark=current && row.entry!=null && data.session>row.date?
-      ' · Current scan close '+money(current.close)+' on '+data.session:'';
+    const currentMark=currentPaperMark(ticker,row);
     const paperState=row.confirmed?' · Paper entry confirmed '+row.confirmedDate:'';
-    const manualMark=row.mark==null?'':' · Manual mark '+money(row.mark)+' on '+row.markDate;
-    summary.textContent=ticker+' · '+row.shares+' shares · Modeled stop risk '+money(row.risk)+levels+paperState+manualMark+mark;
+    const mark=currentMark?' · '+currentMark.source+' '+money(currentMark.price)+' on '+currentMark.date:
+      row.confirmed?' · Awaiting compatible close or manual mark':'';
+    summary.textContent=ticker+' · '+row.shares+' shares · Modeled stop risk '+money(row.risk)+levels+paperState+mark;
     const remove=document.createElement('button');
     remove.type='button';
     remove.textContent='Remove '+ticker;
@@ -298,7 +304,7 @@ function paperControls(ticker,row) {
     confirm.type='button';
     confirm.textContent='Confirm paper entry for '+ticker;
     confirm.onclick=()=>{
-      const account=paperRisk(Object.values(tracked),journal,Number(el('capital').value));
+      const account=paperRisk(markedPaperPositions(),journal,Number(el('capital').value));
       if(account.scale===0 || row.shares*row.entry*(1+row.rate/2)>account.cash ||
          row.risk>Number(el('capital').value)*Number(el('risk-pct').value)/100*account.scale){
         el('book-status').textContent='Current cash or risk limits are below this saved plan. Resize it before confirming.';
@@ -318,7 +324,7 @@ function paperControls(ticker,row) {
     '<label hidden>Shares to exit <input type="number" min="1" step="1" disabled></label><button type="submit">Save update</button>';
   const [action,price,shares]=form.querySelectorAll('select,input');
   shares.max=shares.value=row.shares;
-  price.value=row.mark??'';
+  price.value=currentPaperMark(ticker,row)?.price??'';
   action.onchange=()=>{
     shares.disabled=shares.parentElement.hidden=action.value!=='close';
     shares.required=!shares.disabled;
@@ -357,7 +363,7 @@ function size() {
   const r = selected;
   const entry = Number(el('fill').value);
   const capital = Math.max(0, Number(el('capital').value));
-  const account=paperRisk(Object.values(tracked),journal,capital);
+  const account=paperRisk(markedPaperPositions(),journal,capital);
   const scale = (data.regime_gate ? r.risk_scale : 1)*account.scale;
   const riskBudget = capital * Math.min(100, Math.max(0, Number(el('risk-pct').value))) / 100 * scale;
   const rate = Math.min(99.99, Math.max(0, Number(el('cost').value))) / 100;

@@ -62,6 +62,13 @@ class SwingDeskTests(unittest.TestCase):
         self.assertEqual(strategy.applicable_flags([future,undated],"2026-12-04",historical=True), [future])
         self.assertEqual(strategy.applicable_flags([future,undated],"2026-12-04"), [future,undated])
 
+    def test_official_marks_use_the_current_price_basis_only(self):
+        days = [session("2026-12-01", bar(100, 104, 99, 103)),
+                session("2026-12-02", bar(52, 54, 51, 53, prior=51.5)),
+                session("2026-12-03", bar(53, 55, 52, 54, prior=53))]
+        self.assertEqual(nse.closing_marks(days, ["TEST", "MISSING"]),
+                         {"TEST": [54, "2026-12-02"]})
+
     def test_session_calendar_detects_a_missing_day_inside_a_week(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
