@@ -12,3 +12,6 @@ vercel-site/
 dev-preview/
 *.local.csv
 Dev scan.html
+
+node_modules/
+dist/

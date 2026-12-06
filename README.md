@@ -4,9 +4,11 @@ Swing Desk is a local Nifty 500 swing-trade research screener for Windows. It ra
 
 ## Run locally
 
-Install Python 3.10 or newer and double-click `Run scan.cmd`, or run:
+Install Python 3.10 or newer and Node.js 24. Run the following once to install and build the frontend. On later runs, use `Run scan.cmd` or run the scanner directly.
 
 ```powershell
+npm ci
+npm run build
 python scan.py
 ```
 
@@ -98,7 +100,7 @@ Finance five-minute cash-equity bars. The dashboard shows the source and
 last completed bar, and can refresh the selected symbol every minute while
 the lab is open. The feed is for research and may be delayed or unavailable.
 
-Locally, run `node serve_dev.mjs` (Node 20+) and open
+Locally, run `npm ci` followed by `npm run dev` (Node 24 recommended) and open
 `http://127.0.0.1:8904/`. Run `python refresh_dev.py` to regenerate the local
 dashboard snapshot. When opening the HTML directly from disk, use an
 export from your data provider as a fallback with this header:
@@ -130,7 +132,7 @@ The `Refresh NSE swing dashboard` workflow runs daily at 17:17 and 18:17 IST
 once it is on GitHub's default `main` branch. GitHub may start scheduled
 runs later. It checks for the current final NSE cash and index files, keeps
 the existing dashboard when the exchange has no final file, and commits
-only an updated `public/index.html`. The workflow can also be started from
+only an updated `public/snapshot.json`. The workflow can also be started from
 the Actions tab on `main`.
 
 If automatic Vercel Git deployments do not publish bot-authored snapshot
@@ -138,7 +140,7 @@ commits, create a deploy hook for `main` in the linked Vercel project and set
 it as a GitHub Actions secret named `VERCEL_DEPLOY_HOOK`. The workflow will
 call it after a successful current-session refresh. The hook stays in
 GitHub secrets. Deploy the repository root to include the intraday API.
-The manual Windows launcher stages the dashboard and intraday API together.
+The manual Windows launcher builds React, generates a fresh JSON snapshot, and stages both with the intraday API.
 
 ## Focus watchlist and research
 
@@ -207,3 +209,18 @@ The paper book uses a newer compatible NSE daily close when available, including
 for Nifty 500 holdings that dropped out of the shortlist. The price basis
 must reach the entry or the last manually reconciled mark. The book shows the
 price date and source. A manual mark can cover holdings outside that daily feed.
+
+
+### React frontend
+
+Vite builds the React views in `frontend` and copies the versioned
+`public/snapshot.json` into `dist`. The browser reads that JSON on hosted
+deployments. The Vercel intraday function stays under `api`. Local Vite
+serves the same endpoint and prefers `dev-preview/snapshot.json` when present.
+Use the URL printed by Vite if the default port is occupied.
+
+The scheduled scan generates JSON with Python alone. To export an offline
+HTML report, run the Vite build first and then `python scan.py`. Python embeds
+the new scan snapshot into the inlined React build. Existing browser
+paper-account storage keys and backup formats carry forward. The offline
+file supports CSV import, while live bar downloads need the app server.

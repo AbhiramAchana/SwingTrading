@@ -2,8 +2,8 @@
 
 import {readFile,readdir,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import intraday from './intraday.js';
-import focus from './focus.js';
+import * as intraday from './intraday.mjs';
+import * as focus from './focus.mjs';
 
 const [intradayDirectory, planFile, dailyFile, output='dev-preview/focus-research.json']=process.argv.slice(2);
 if(!intradayDirectory||!planFile||!dailyFile) {

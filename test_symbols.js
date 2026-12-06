@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {tickerQuery,findCompanies}=require('./symbols.js');
+const {tickerQuery,findCompanies}=require('./symbols.mjs');
 const catalog=[['HDFC','HDFC Ltd.'],['HDFCBANK','HDFC Bank Ltd.'],['SBIN','State Bank of India'],['BAJAJ-AUTO','Bajaj Auto Ltd.']];
 
 test('company search matches multiple words and returns the listed ticker',()=>{

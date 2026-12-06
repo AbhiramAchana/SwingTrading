@@ -94,4 +94,4 @@ function labelMinute(value) {
   return String(Math.floor(value/60)).padStart(2,'0')+':'+String(value%60).padStart(2,'0');
 }
 
-if (typeof module !== 'undefined') module.exports = {parseIntraday,replaySession,labelMinute};
+export { parseIntraday,replaySession,labelMinute };

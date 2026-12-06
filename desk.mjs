@@ -188,5 +188,4 @@ function paperRisk(positions,journal,capital) {
     scale:drawdown>=.08?0:drawdown>=.04?.5:1};
 }
 
-if (typeof module !== 'undefined') module.exports = {chartEma, normalizeJournal, journalCsv, closePaperShares, normalizePaperBackup, paperRisk, paperMark};
-
+export { chartEma, normalizeJournal, journalCsv, closePaperShares, normalizePaperBackup, paperRisk, paperMark, drawDeskChart };
