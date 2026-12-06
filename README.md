@@ -128,7 +128,7 @@ The dashboard does not transmit imported CSVs or place orders.
 
 ## Automatic post-close build
 
-The `Refresh NSE swing dashboard` workflow runs daily at 17:17 and 18:17 IST
+The `Refresh NSE swing dashboard` workflow runs daily at 17:30 and 18:30 IST
 once it is on GitHub's default `main` branch. GitHub may start scheduled
 runs later. It checks for the current final NSE cash and index files, keeps
 the existing dashboard when the exchange has no final file, and commits
@@ -224,3 +224,8 @@ HTML report, run the Vite build first and then `python scan.py`. Python embeds
 the new scan snapshot into the inlined React build. Existing browser
 paper-account storage keys and backup formats carry forward. The offline
 file supports CSV import, while live bar downloads need the app server.
+
+Historical replay includes a frozen research comparison for the December 2026
+windows. The 150-session view isolates the regime and industry filters. The
+20-session view compares baseline with the full Stage-2 rules. The daily
+snapshot refresh updates the active replay cards independently of this evidence.

@@ -1,9 +1,8 @@
+import { money, quantity } from './format.mjs';
 import { useEffect, useRef, useState } from "react";
 import { drawDeskChart } from "../desk.mjs";
 
 const number = (value) => (value == null ? "—" : value.toFixed(2));
-const money = (value) =>
-  "₹" + value.toLocaleString("en-IN", { maximumFractionDigits: 2 });
 const scanLabels = [
   "Setup",
   "Status",
@@ -118,7 +117,7 @@ export function MetricCards({ metrics }) {
 export function Exclusions({ entries }) {
   return entries.map(([reason, symbols]) => (
     <p key={reason}>
-      {reason} ({symbols.length}): {symbols.join(", ")}
+      {reason + " (" + symbols.length + "): " + symbols.join(", ")}
     </p>
   ));
 }
@@ -167,7 +166,7 @@ export function FocusCards({ cards }) {
       )}
       {Boolean(result.shares) && (
         <p>
-          {result.shares} shares · Position {money(result.positionValue)} ·
+          {quantity(result.shares, "share")} · Position {money(result.positionValue)} ·
           Target risk {money(result.riskBudget)} · Effective stop risk{" "}
           {money(result.stopRisk)} · Est. stop costs {money(result.fees)}
           {result.feeHeavy && " · Fees exceed 10% of gross stop risk."}
@@ -263,7 +262,7 @@ export function PaperPositions({
   return positions.map(({ ticker, row, current, mark }) => (
     <li key={ticker}>
       <p>
-        {ticker} · {row.shares} shares · Modeled stop risk {money(row.risk)}
+        {ticker} · {quantity(row.shares, "share")} · Modeled stop risk {money(row.risk)}
         {row.entry == null
           ? " · Saved sizing only"
           : " · Tracked " +
@@ -315,7 +314,7 @@ export function PaperPositions({
 export function JournalRows({ rows, onSettle }) {
   return rows.map((row, index) => (
     <li key={rows.length - index}>
-      {row.date} · {row.symbol} · {row.mode} · {row.shares} shares · Entry{" "}
+      {row.date} · {row.symbol} · {row.mode} · {quantity(row.shares, "share")} · Entry{" "}
       {money(row.entry)} · Exit {money(row.exit)} · Net {money(row.pnl)} ·{" "}
       {number(row.r)}R
       {row.plannedEntry != null &&

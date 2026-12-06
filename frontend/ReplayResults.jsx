@@ -1,12 +1,12 @@
+import {ResearchComparison} from './ResearchComparison.jsx';
+import { money } from './format.mjs';
 const formats = {
   number: (value) => (value == null ? "—" : value.toFixed(2)),
-  money: (value) =>
-    "₹" + value.toLocaleString("en-IN", { maximumFractionDigits: 2 }),
 };
 const percent = (value) =>
   value == null ? "Unavailable" : formats.number(100 * value) + "%";
 const risk = (value) => (value == null ? "—" : formats.number(value) + "R");
-const rupees = (value) => (value == null ? "—" : formats.money(value));
+const rupees = (value) => (value == null ? "—" : money(value));
 const titles = {
   fixed: "Fixed exit",
   hybrid: "Hybrid exit",
@@ -53,7 +53,7 @@ function ReplayCard({ mode, result, datedRoster }) {
       <div className="metrics">
         {values.map(([label, value]) => (
           <div className="metric" key={label}>
-            <strong>{value}</strong>
+            <strong className={typeof value === 'string' && value.includes('₹') ? 'metric-rupees' : undefined}>{value}</strong>
             {label}
           </div>
         ))}
@@ -74,6 +74,7 @@ function ReplayCard({ mode, result, datedRoster }) {
 export function ReplayResults({ data }) {
   return (
     <div id="metrics-backtest">
+      <ResearchComparison />
       {data.backtest ? (
         Object.entries(data.backtest).map(([mode, result]) => (
           <ReplayCard

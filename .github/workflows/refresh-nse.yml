@@ -3,7 +3,7 @@ name: Refresh NSE swing dashboard
 on:
   workflow_dispatch:
   schedule:
-    - cron: '47 11,12 * * *'
+    - cron: '0 12,13 * * *'
 
 permissions:
   contents: write

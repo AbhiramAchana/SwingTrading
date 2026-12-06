@@ -73,9 +73,16 @@ footer{margin-top:24px;padding-top:10px;border-top:1px solid var(--border);color
 }
 @media(max-width:1150px){
   .card-table{overflow:visible}.card-table table,.card-table tbody{display:block}
-  .card-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .card-table thead{display:none}
   .card-table tr{display:grid;grid-template-columns:1fr 1fr;margin-bottom:10px;border:1px solid var(--border);border-radius:9px;background:var(--panel)}
   .card-table td{white-space:normal;padding:6px 10px;border:0}
   .card-table td::before{content:attr(data-label);display:block;color:var(--muted);font-size:.78rem;font-weight:400}
   .card-table td:first-child{grid-column:1/-1;font-size:1rem;border-bottom:1px solid var(--border)}
+}
+
+#validation .metric{container-type:inline-size}
+#validation .metric strong.metric-rupees{
+  font-size:clamp(.70rem,13cqi,1.20rem);
+  white-space:nowrap;
+  font-variant-numeric:tabular-nums;
 }
