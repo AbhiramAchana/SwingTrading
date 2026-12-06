@@ -73,6 +73,14 @@ class SwingDeskTests(unittest.TestCase):
         self.assertEqual(result["trades"][0]["reason"], "stop")
         self.assertAlmostEqual(result["trades"][0]["pnl"], 0)
 
+    def test_board_earnings_excludes_future_announcements_and_non_results(self):
+        row = {"bm_symbol":"TEST", "bm_date":"09-Dec-2026",
+               "bm_purpose":"Financial Results", "bm_timestamp":"03-Dec-2026 11:00:00"}
+        payload = [row, dict(row, bm_symbol="FUTURE", bm_timestamp="05-Dec-2026 11:00:00"),
+                   dict(row, bm_symbol="OTHER", bm_purpose="Fundraising"),
+                   dict(row, bm_symbol="LATE", bm_date="20-Dec-2026")]
+        self.assertEqual(set(nse.board_earnings("2026-12-04",payload)), {"TEST"})
+
     def test_official_marks_use_the_current_price_basis_only(self):
         days = [session("2026-12-01", bar(100, 104, 99, 103)),
                 session("2026-12-02", bar(52, 54, 51, 53, prior=51.5)),

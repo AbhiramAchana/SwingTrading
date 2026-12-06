@@ -229,3 +229,19 @@ Historical replay includes a frozen research comparison for the December 2026
 windows. The 150-session view isolates the regime and industry filters. The
 20-session view compares baseline with the full Stage-2 rules. The daily
 snapshot refresh updates the active replay cards independently of this evidence.
+
+### Intraday and NSE event sources
+
+The optional DhanHQ candle adapter is selected on the server with
+`INTRADAY_PROVIDER=dhan`. Configure `DHAN_ACCESS_TOKEN` and
+`DHAN_NSE_SECURITY_IDS`, a JSON object mapping NSE tickers (including
+`NIFTYBEES`) to verified Dhan security IDs. Protect the deployment before
+enabling broker-backed data and confirm that the account's data terms allow
+your deployment. The public demo uses Yahoo when no provider is selected.
+Dhan mode returns its own errors and never substitutes Yahoo.
+
+The scheduled current-session scan uses `--nse-earnings` to check official
+board announcements for results within ten calendar days and cash bhavcopy
+series BE/BZ for trade-for-trade. The official board feed is current only.
+Historical replay still needs dated event sources, and ASM/GSM need the
+separate verified surveillance feed.

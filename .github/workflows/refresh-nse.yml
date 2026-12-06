@@ -70,7 +70,7 @@ jobs:
                 inputs+=(--corporate-actions "$feed_dir/actions.csv")
               fi
             fi
-            python scan.py --no-browser --json-only --result-json public/snapshot.json --require-session "$session" --backtest-sessions 24 --allow-replay-failure "${inputs[@]}"
+            python scan.py --no-browser --json-only --result-json public/snapshot.json --require-session "$session" --nse-earnings --backtest-sessions 24 --allow-replay-failure "${inputs[@]}"
           fi
       - name: Push updated dashboard
         id: push

@@ -180,6 +180,7 @@ def scan(args):
     watchlist = list(current_roster)[:args.limit] if args.limit else list(current_roster)
 
     flags = strategy.risk_flags(args.risk_flags)
+    earnings = nse.board_earnings(session) if args.nse_earnings else {}
     undated_flags = sum(not flag.get("known_on") for rows in flags.values() for flag in rows)
     if args.backtest_sessions and args.block_flagged and undated_flags:
         raise ValueError("Every risk flag needs known_on for a replay with event blocking")
@@ -211,8 +212,14 @@ def scan(args):
         for symbol, (status, rows) in entries.items():
             data = None
             applicable = strategy.applicable_flags(flags[symbol], screen_date, historical=screen_date != session)
+            if screen_date == session and args.nse_earnings:
+                applicable.extend(earnings.get(symbol, ()))
+            if window and args.nse_earnings and screen_date == session:
+                security = window[-1][1]["securities"].get(symbol)
+                if security and security[8] in {"BE", "BZ"}:
+                    applicable.append({"type":"T2T","date":session,"source":"NSE cash bhavcopy"})
             if status == "screened":
-                if args.block_flagged and applicable:
+                if (args.block_flagged or (args.nse_earnings and screen_date == session)) and applicable:
                     status = "event or surveillance"
                 elif args.rules in ("tight","leadership"):
                     relative = context["sector_rs"].get(current[symbol])
@@ -278,7 +285,7 @@ def scan(args):
         "universe": len(current_roster), "attempted": len(watchlist), "coverage": coverage,
         "min_turnover": args.min_turnover, "candidates": candidates,
         "exclusions": exclusions, "context": context, "rules": args.rules,
-        "flags_loaded": bool(args.risk_flags), "backtest": experiments, "replay_error": replay_error,
+        "flags_loaded": bool(args.risk_flags), "nse_earnings_loaded": args.nse_earnings, "backtest": experiments, "replay_error": replay_error,
         "regime_gate": args.regime_gate or args.risk_off_only, "risk_off_only": args.risk_off_only, "adjustments_loaded": bool(args.corporate_actions),
         "constituents": "Dated constituent archive" if args.roster_dir else "User-supplied CSV" if args.constituents else "Nifty Indices",
         "point_in_time_roster": bool(args.roster_dir),
@@ -320,6 +327,7 @@ def main():
     parser.add_argument("--risk-off-only", action="store_true", help="Block Risk-off or unknown regimes without reducing Choppy sizing")
     parser.add_argument("--regime-gate", action="store_true", help="Apply experimental market-regime sizing")
     parser.add_argument("--risk-flags", type=pathlib.Path, help="Verified event and surveillance CSV")
+    parser.add_argument("--nse-earnings", action="store_true", help="Screen the current NSE session for known results and BE/BZ trade-for-trade")
     parser.add_argument("--block-flagged", action="store_true")
     parser.add_argument("--corporate-actions", type=pathlib.Path, help="Verified split and bonus factors CSV")
     parser.add_argument("--require-session", help="Keep prior report if latest session differs (YYYY-MM-DD)")
@@ -336,6 +344,8 @@ def main():
         parser.error("Experimental rules, regime gating, adjustments and backtests require NSE data")
     if args.sector_floor is not None and not math.isfinite(args.sector_floor):
         parser.error("--sector-floor must be finite")
+    if args.nse_earnings and (args.source != "nse" or args.backtest_end or args.history_dir):
+        parser.error("--nse-earnings is for current online NSE scans only")
     if args.block_flagged and not args.risk_flags:
         parser.error("--block-flagged requires --risk-flags")
     if args.session_calendar and (not args.history_dir or args.source != "nse"):

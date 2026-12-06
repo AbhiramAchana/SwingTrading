@@ -210,7 +210,7 @@ export function mountDesk(root, data, present) {
     if (r.industry) el('levels').textContent += ' Industry '+r.industry+
       (r.sector_rs==null?'.':' · 20-session industry proxy return '+num(100*r.sector_rs)+' percentage points vs Nifty 50.');
     el('fill').value=num(r.entry);
-    el('flags').textContent = r.flags.length ? r.flags.map(flag=>flag.type+' '+flag.date+' ('+flag.source+')').join(' · ') : data.flags_loaded?'No matching event in the supplied file. Check coverage.':'Event and surveillance coverage unavailable.';
+    el('flags').textContent = r.flags.length ? r.flags.map(flag=>flag.type+' '+flag.date+' ('+flag.source+')').join(' · ') : data.flags_loaded?'No matching event in the supplied file. Check coverage.':data.nse_earnings_loaded?'NSE earnings and cash-series checks loaded. ASM and GSM coverage unavailable.':'Event and surveillance coverage unavailable.';
     size();
     selectView('plan');
   }
@@ -457,7 +457,7 @@ export function mountDesk(root, data, present) {
   async function fetchFocusBars(symbol) {
     const response=await fetch('/api/intraday?history=rvol&symbol='+encodeURIComponent(symbol));
     if(!response.ok) throw new Error(symbol+' data unavailable.');
-    return parseIntraday(await response.text());
+    return {bars:parseIntraday(await response.text()),source:response.headers.get('X-Market-Data-Source')||'market-data provider'};
   }
   function focusSettings() {
     return {capital:Number(el('capital').value),riskRate:Number(el('risk-pct').value)/100,
@@ -494,7 +494,7 @@ export function mountDesk(root, data, present) {
     present('focus-results',{cards:[]});
     el('focus-progress').textContent='Loading the watchlist and benchmark ETF…';
     try{
-      const market=await fetchFocusBars('NIFTYBEES');
+      const {bars:market,source}=await fetchFocusBars('NIFTYBEES');
       const session=market.filter(row=>row.date>data.session).at(-1);
       if(!session){
         el('focus-progress').textContent='Awaiting the first NSE session after '+data.session+'. Showing the watchlist from that scan.';
@@ -505,7 +505,8 @@ export function mountDesk(root, data, present) {
       for(let i=0;i<focus.length;i+=3){
         const cards=await Promise.all(focus.slice(i,i+3).map(async plan=>{
           try{
-            const history=await fetchFocusBars(plan.ticker);
+            const {bars:history,source:stockSource}=await fetchFocusBars(plan.ticker);
+            if(stockSource!==source) throw new Error('Market data sources do not match.');
             const current=history.find(row=>row.date===session.date);
             return focusCard(plan,current?replayFocus(current,plan,history,session,settings):
                {date:session.date,status:'No stock bars for the benchmark session'},current,history);
@@ -514,7 +515,7 @@ export function mountDesk(root, data, present) {
         collected.push(...cards);
         present('focus-results',{cards:[...collected]});
       }
-      el('focus-progress').textContent='Session '+session.date+' · Completed Yahoo Finance bars · Nifty BeES used as the VWAP benchmark proxy.';
+      el('focus-progress').textContent='Session '+session.date+' · Completed '+source+' bars · Nifty BeES used as the VWAP benchmark proxy.';
     } catch(error){el('focus-progress').textContent=error.message;}
     finally{el('focus-run').disabled=false;}
   }
