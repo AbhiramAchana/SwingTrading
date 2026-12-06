@@ -87,3 +87,27 @@ test('Dhan mode normalizes completed NSE candles and never falls back to Yahoo',
   const unconfigured=await loadIntraday(req,async()=>{throw new Error('Unexpected call');},{INTRADAY_PROVIDER:'dhan'},now);
   assert.equal(unconfigured.status,503);
 });
+
+test('Breeze uses the configured cash stock code and splits RVOL history within the candle cap',async()=>{
+  const {loadIntraday}=await import('./api/intraday.mjs');
+  const now=Date.parse('2026-12-04T09:23:00+05:30');
+  const cfg={INTRADAY_PROVIDER:'breeze',BREEZE_API_KEY:'test',BREEZE_SESSION_TOKEN:'fixture',
+    BREEZE_NSE_STOCK_CODES:'{"NIFTYBEES":"FIXTURE"}'};
+  const req=new Request('http://localhost/api/intraday?symbol=NIFTYBEES&history=rvol');
+  let calls=0;
+  const response=await loadIntraday(req,async(url,options)=>{
+    calls++;
+    const request=new URL(url);
+    assert.equal(request.origin,'https://breezeapi.icicidirect.com');
+    assert.equal(request.searchParams.get('stock_code'),'FIXTURE');
+    assert.equal(request.searchParams.get('interval'),'5minute');
+    assert.equal(options.redirect,'error');
+    assert.ok(Date.parse(request.searchParams.get('to_date'))-Date.parse(request.searchParams.get('from_date'))<12*86400000);
+    const bar={datetime:'2026-12-04 09:15:00',stock_code:'FIXTURE',exchange_code:'NSE',
+      open:'100',high:'101',low:'99',close:'100',volume:'42'};
+    return Response.json({Status:200,Success:[bar,{...bar,datetime:'2026-12-04 09:20:00'},{...bar,stock_code:'WRONG'}]});
+  },cfg,now);
+  assert.equal(calls,3);
+  assert.equal(response.headers.get('X-Market-Data-Source'),'ICICI Direct Breeze');
+  assert.equal((await response.text()).split('\n').length,2);
+});

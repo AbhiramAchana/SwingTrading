@@ -245,3 +245,14 @@ board announcements for results within ten calendar days and cash bhavcopy
 series BE/BZ for trade-for-trade. The official board feed is current only.
 Historical replay still needs dated event sources, and ASM/GSM need the
 separate verified surveillance feed.
+
+### ICICI Direct Breeze candles
+
+For an authorized private deployment, set `INTRADAY_PROVIDER=breeze` and
+configure the server variables `BREEZE_API_KEY`, `BREEZE_SESSION_TOKEN` and
+`BREEZE_NSE_STOCK_CODES`. The last value maps NSE tickers, including
+`NIFTYBEES`, to verified ICICI Direct stock codes from the Breeze
+instrument list. The adapter uses the authenticated historical candle
+endpoint and divides longer relative-volume windows into requests below
+the documented candle limit. It exposes the selected provider in the
+response header. Confirm the account's data terms before enabling it.
