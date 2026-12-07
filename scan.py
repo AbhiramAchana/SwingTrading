@@ -203,6 +203,7 @@ def scan(args):
     history_size = 252 if args.rules in ("leadership","leader-baseline") else 60
     amount = args.min_turnover * 10_000_000
     exclusions = {}
+    screening_flags = {}
 
     def screening(window, index):
         current = roster_on(index[-1][0])
@@ -237,6 +238,8 @@ def scan(args):
                 security = window[-1][1]["securities"].get(symbol)
                 if security and security[8] in {"BE", "BZ"}:
                     applicable.append({"type":"T2T","date":session,"source":"NSE cash bhavcopy"})
+            if screen_date == session and applicable:
+                screening_flags[symbol] = applicable
             if status == "screened":
                 if (args.block_flagged or ((args.nse_earnings or args.nse_surveillance) and screen_date == session)) and applicable:
                     status = "event or surveillance"
@@ -303,7 +306,7 @@ def scan(args):
         "session": session, "expected_date": cutoff.isoformat(),
         "universe": len(current_roster), "attempted": len(watchlist), "coverage": coverage,
         "min_turnover": args.min_turnover, "candidates": candidates,
-        "exclusions": exclusions, "context": context, "rules": args.rules,
+        "exclusions": exclusions, "screening_flags": screening_flags, "context": context, "rules": args.rules,
         "flags_loaded": bool(args.risk_flags), "nse_earnings_loaded": earnings_loaded, "nse_t2t_loaded": args.nse_earnings, "nse_surveillance_loaded": sorted(surveillance), "backtest": experiments, "replay_error": replay_error,
         "regime_gate": args.regime_gate or args.risk_off_only, "risk_off_only": args.risk_off_only, "adjustments_loaded": bool(args.corporate_actions),
         "constituents": "Dated constituent archive" if args.roster_dir else "User-supplied CSV" if args.constituents else "Nifty Indices",

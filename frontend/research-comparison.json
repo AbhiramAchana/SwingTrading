@@ -1,6 +1,96 @@
 [
   {
     "dates": [
+      "2024-07-05",
+      "2026-12-04"
+    ],
+    "sessions": 600,
+    "dated_roster": false,
+    "benchmark_return": 0.057474338690198135,
+    "adjusted": true,
+    "variants": [
+      {
+        "name": "baseline",
+        "exits": {
+          "fixed": {
+            "closed_trades": 415,
+            "strategy_return": -0.19875460000000011,
+            "expectancy_r": -0.12121297020040259,
+            "profit_factor": 0.7339077818881298,
+            "max_drawdown": 0.2110121964374989
+          },
+          "hybrid": {
+            "closed_trades": 276,
+            "strategy_return": -0.0968909,
+            "expectancy_r": -0.07335999543509313,
+            "profit_factor": 0.8416486065987275,
+            "max_drawdown": 0.14991451601002048
+          },
+          "single-trail": {
+            "closed_trades": 383,
+            "strategy_return": -0.13099530000000004,
+            "expectancy_r": -0.07204635853446081,
+            "profit_factor": 0.8026262907588397,
+            "max_drawdown": 0.1504196782394046
+          }
+        }
+      },
+      {
+        "name": "v2",
+        "exits": {
+          "fixed": {
+            "closed_trades": 154,
+            "strategy_return": -0.13299890000000003,
+            "expectancy_r": -0.1972814571957846,
+            "profit_factor": 0.6305043237895611,
+            "max_drawdown": 0.1782432469066385
+          },
+          "hybrid": {
+            "closed_trades": 143,
+            "strategy_return": -0.14374949999999997,
+            "expectancy_r": -0.23551145182271746,
+            "profit_factor": 0.6139837139671288,
+            "max_drawdown": 0.17830466042436632
+          },
+          "single-trail": {
+            "closed_trades": 154,
+            "strategy_return": -0.14337029999999995,
+            "expectancy_r": -0.21905655524350195,
+            "profit_factor": 0.5701805697906478,
+            "max_drawdown": 0.17353678165094943
+          }
+        }
+      },
+      {
+        "name": "v2-soft",
+        "exits": {
+          "fixed": {
+            "closed_trades": 171,
+            "strategy_return": -0.17629899999999998,
+            "expectancy_r": -0.3052017851406562,
+            "profit_factor": 0.48877977889445956,
+            "max_drawdown": 0.19371627916481604
+          },
+          "hybrid": {
+            "closed_trades": 150,
+            "strategy_return": -0.15094649999999998,
+            "expectancy_r": -0.30489836754128463,
+            "profit_factor": 0.5579987553470829,
+            "max_drawdown": 0.16541693816146308
+          },
+          "single-trail": {
+            "closed_trades": 172,
+            "strategy_return": -0.18131390000000003,
+            "expectancy_r": -0.32511371988287047,
+            "profit_factor": 0.43204548513544944,
+            "max_drawdown": 0.19702232721094204
+          }
+        }
+      }
+    ]
+  },
+  {
+    "dates": [
       "2026-04-30",
       "2026-12-04"
     ],

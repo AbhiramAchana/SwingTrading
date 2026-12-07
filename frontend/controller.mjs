@@ -230,7 +230,7 @@ export function mountDesk(root, data, present) {
     el('market-summary').textContent = m ? m.regime+' · NSE breadth '+m.coverage+' / '+data.universe+' · Above EMA20 '+pct(m.breadth20)+' · Above EMA50 '+pct(m.breadth50)+' · Net 20-day highs/lows '+pct(m.net_high_low) : 'Official index and breadth context unavailable.';
     el('market-detail').textContent = m ? 'Nifty 50 '+num(m.nifty)+' (EMA20 '+num(m.nifty20)+', EMA50 '+num(m.nifty50)+') · Midcap 150 '+num(m.midcap)+' (EMA20 '+num(m.midcap20)+', EMA50 '+num(m.midcap50)+') · India VIX '+num(m.vix) : '';
     el('rules-summary').textContent='Active model: '+data.rules+' · Regime sizing '+(data.risk_off_only?'Risk-off and unknown entries blocked':data.regime_gate?'enabled':'research only')+' · '+(data.adjustments_loaded?'Supplied corporate-action factors applied where available.':'Price-basis breaks excluded pending adjustment review.');
-    present('exclusions',{entries:Object.entries(data.exclusions)});
+    present('exclusions',{entries:Object.entries(data.exclusions),flags:data.screening_flags});
     const partial = c.screened !== data.universe;
     el('source').textContent = [partial ? 'Partial coverage' : 'Full coverage', 'Session ' + data.session, 'Universe: ' + data.constituents, 'Prices: ' + data.price_source, 'Minimum turnover ₹' + data.min_turnover + ' crore'].join(' · ');
     if (data.session !== data.expected_date) {

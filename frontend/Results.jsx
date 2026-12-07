@@ -114,13 +114,20 @@ export function MetricCards({ metrics }) {
     </div>
   ));
 }
-export function Exclusions({ entries }) {
+export function Exclusions({ entries, flags }) {
   return entries.map(([reason, symbols]) => (
     <p key={reason}>
-      {reason + " (" + symbols.length + "): " + symbols.join(", ")}
+      {reason + " (" + symbols.length + "): "}
+      {symbols.map(symbol => {
+        const actions = flags?.[symbol];
+        return actions?.length
+          ? symbol + " [" + actions.map(flag => flag.type + " " + flag.date).join(", ") + "]"
+          : symbol;
+      }).join(", ")}
     </p>
   ));
 }
+
 export function Suggestions({ items, active, onChoose }) {
   return items.map(({ symbol, name }, index) => (
     <li

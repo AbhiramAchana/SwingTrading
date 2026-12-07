@@ -52,8 +52,9 @@ def session_files(day, cache, fetch=download):
     index = fetch(index_path)
     securities = parse_cash_report(cash, date, report_date, legacy)
     index_rows = csv.DictReader(io.StringIO(index.decode("utf-8-sig")))
+    index_dates = {day.strftime(pattern) for pattern in ("%d-%m-%Y", "%m-%d-%Y")}
     index_row = next((row for row in index_rows if row["Index Name"] == "Nifty 50"
-                      and row["Index Date"] == day.strftime("%d-%m-%Y")), None)
+                      and row["Index Date"] in index_dates), None)
     if not securities or not index_row:
         raise ValueError(f"NSE reports did not contain usable data for {date}")
     index_bar = [float(index_row[column]) for column in
@@ -63,7 +64,7 @@ def session_files(day, cache, fetch=download):
     context = {}
     reader = csv.DictReader(io.StringIO(index.decode("utf-8-sig")))
     for row in reader:
-        if row["Index Date"] != day.strftime("%d-%m-%Y"):
+        if row["Index Date"] not in index_dates:
             continue
         try:
             value = float(row["Closing Index Value"])

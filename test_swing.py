@@ -3,6 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import backtest
 import nse
@@ -61,6 +62,18 @@ class SwingDeskTests(unittest.TestCase):
         self.assertEqual(strategy.applicable_flags([future,undated],"2026-12-01",historical=True), [])
         self.assertEqual(strategy.applicable_flags([future,undated],"2026-12-04",historical=True), [future])
         self.assertEqual(strategy.applicable_flags([future,undated],"2026-12-04"), [future,undated])
+
+    def test_index_report_accepts_month_first_archive_dates(self):
+        fields = "Index Name,Index Date,High Index Value,Low Index Value,Closing Index Value"
+        index = f"{fields}\nNifty 50,04-06-2023,17638.7,17502.85,17599.15\n"
+        with tempfile.TemporaryDirectory() as directory, patch(
+            "nse.parse_cash_report", return_value={"TEST": bar(100, 101, 99, 100)}
+        ):
+            day, report = nse.session_files(dt.date(2023, 4, 6), Path(directory),
+                                            fetch=lambda _: index.encode())
+        self.assertEqual(day, "2023-04-06")
+        self.assertEqual(report["index"], [17638.7, 17502.85, 17599.15])
+        self.assertEqual(report["indices"]["nifty 50"], 17599.15)
 
     def test_retry_after_honors_server_delay(self):
         from archive_nse import retry_delay
