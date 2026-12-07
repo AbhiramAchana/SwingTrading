@@ -198,17 +198,21 @@ along with `--history-dir`. Use one sorted `session` column with verified NSE
 session dates covering the replay and indicator warm-up through the cutoff.
 
 
-Scheduled refresh can import private, verified HTTPS CSV feeds through GitHub
-Actions secrets `NSE_VERIFIED_EVENT_CSV_URL` and `NSE_VERIFIED_ACTION_CSV_URL`.
-The event feed must include point-in-time `known_on` information for replay
-blocking. Configured download or validation failures leave the prior snapshot
-in place. Restrict the event source to information that may appear in a public
-snapshot. Leave the configuration blank if no verified feed is available.
+The daily snapshot consumes the last verified `data/verified-nse-actions.csv`
+from main. Missing or invalid factors do not block publication. Unresolved
+price-basis changes still go to review. The market coverage panel reports
+the latest loaded split or bonus ex-date separately from the NSE session.
 
-CI uses the bundled `data/verified-nse-actions.csv` when the action URL is
-unset. This is a versioned set of 476 split and bonus factors checked against
-official NSE announcements and cash bhavcopies through December 4, 2026.
-New actions require an updated verified file or a configured feed.
+The independent `Refresh verified NSE corporate actions` workflow runs at
+20:10 IST. It checks a rolling window against official announcements and
+cash bhavcopies, then appends only verified factors. The optional
+`NSE_VERIFIED_ACTION_CSV_URL` secret supplies a verified HTTPS feed to this
+workflow. Download, validation, or factor-conflict failures preserve the
+last good factor file, while the stock scan continues independently.
+
+The stock scan still accepts a verified calendar of events from
+`NSE_VERIFIED_EVENT_CSV_URL`. Its rows need point-in-time `known_on`
+information to apply historical blackouts.
 
 The Leading contractions shortlist filters baseline plans to pullbacks and
 tight consolidations with nonnegative industry relative strength. In Trade

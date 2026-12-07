@@ -1,0 +1,70 @@
+name: Refresh verified NSE corporate actions
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '40 14 * * *' # 20:10 IST
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nse-corporate-actions-main
+  cancel-in-progress: false
+
+jobs:
+  factors:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify recent splits and bonuses
+        env:
+          TZ: Asia/Kolkata
+          NSE_VERIFIED_ACTION_CSV_URL: ${{ secrets.NSE_VERIFIED_ACTION_CSV_URL }}
+        shell: bash
+        run: |
+          factors=data/verified-nse-actions.csv
+          if [[ -n "$NSE_VERIFIED_ACTION_CSV_URL" ]]; then
+            feed=$(mktemp)
+            trap 'rm -f "$feed"' EXIT
+            curl --fail --silent --proto '=https' --max-time 30 --max-filesize 5000000 --output "$feed" -- "$NSE_VERIFIED_ACTION_CSV_URL"
+            python - "$feed" "$factors" <<'PY'
+          from datetime import date
+          from pathlib import Path
+          import sys
+          from nse_actions import merge_verified
+          from strategy import corporate_actions
+
+          rows = corporate_actions(Path(sys.argv[1]))
+          if not rows:
+              raise SystemExit("Configured actions feed has no verified factors.")
+          merge_verified(Path(sys.argv[2]), [
+              (symbol, date.fromisoformat(day), factor, "Configured verified corporate-action feed")
+              for (symbol, day), factor in rows.items()
+          ])
+          PY
+          else
+            start=$(date -d '14 days ago' +%F)
+            end=$(date +%F)
+            python archive_nse.py "$(date -d '21 days ago' +%F)" "$end"
+            python nse_actions.py "$start" "$end" --history-dir cache/nse --output "$factors" --merge-existing
+          fi
+      - name: Publish verified factors
+        shell: bash
+        run: |
+          if git diff --quiet -- data/verified-nse-actions.csv; then
+            echo 'No new verified factors.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- data/verified-nse-actions.csv
+          git diff --cached --check
+          git commit -m "Update verified NSE corporate-action factors"
+          git pull --rebase origin main
+          git push origin HEAD:main
