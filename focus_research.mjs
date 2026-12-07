@@ -10,7 +10,8 @@ if(!intradayDirectory||!planFile||!dailyFile) {
   console.error('Usage: node focus_research.mjs FIVE_MIN_CSV_DIR DATED_PLANS.json DAILY_BARS.json [REPORT.json]');
   process.exitCode=2;
 } else {
-  const plans=JSON.parse(await readFile(planFile,'utf8'));
+  const planData=JSON.parse(await readFile(planFile,'utf8'));
+  const plans=Array.isArray(planData)?planData:planData.replay_plans;
   const daily=JSON.parse(await readFile(dailyFile,'utf8'));
   const series=new Map();
   for(const name of (await readdir(intradayDirectory)).filter(name=>name.toLowerCase().endsWith('.csv'))){
@@ -29,7 +30,7 @@ if(!intradayDirectory||!planFile||!dailyFile) {
   for(const hold of [false,true]){
     const settings={capital:100000,riskRate:.005,allocation:.2,dp:20,slippage:.0005,hold};
     const candidates=[];
-    const coverage={planned:0,missing:0,signals:0,completed:0,excludedForCapital:0};
+    const coverage={planned:0,missing:0,signals:0,completed:0,excludedForCapital:0,blockedByFees:0,blockedByFlags:0};
     for(const plan of ordered){
       if(!['Risk-on','Choppy'].includes(plan.regime)||plan.quality!=='Plan ready') continue;
       const asofIndex=marketDates.indexOf(plan.session);
@@ -39,6 +40,8 @@ if(!intradayDirectory||!planFile||!dailyFile) {
       coverage.planned++;
       if(!byDate?.has(date)){coverage.missing++;continue;}
       const outcome=focus.replayFocus(byDate.get(date),plan,[...byDate.values()],benchmark.get(date),settings);
+      if(outcome.feeHeavy) coverage.blockedByFees++;
+      if(plan.flags?.length) coverage.blockedByFlags++;
       if(!outcome.shares) continue;
       coverage.signals++;
       const resolved=hold?focus.settleCarry(outcome,daily[plan.ticker]||[],settings):outcome;
@@ -81,6 +84,6 @@ if(!intradayDirectory||!planFile||!dailyFile) {
       expectancyR:closed.length?closed.reduce((sum,row)=>sum+row.r,0)/closed.length:null,
       profitFactor:loss?gain/loss:null,realizedEquityCurve:curve,realizedDrawdown:drawdown,trades:closed};
   }
-  await writeFile(output,JSON.stringify({note:'Realized equity only. Open positions held at cost. Requires point-in-time plans and later daily bars for carry.',reports},null,2));
+  await writeFile(output,JSON.stringify({note:'Realized equity only. Open positions held at cost. Requires point-in-time plans and later daily bars for carry.',marketCoverage:{firstSession:marketDates[0],lastSession:marketDates.at(-1),sessions:marketDates.length},reports},null,2));
   console.log(output);
 }

@@ -665,6 +665,47 @@
                 "pnl": 45064.7
               }
             }
+          },
+          "close-ema20": {
+            "closed_trades": 197,
+            "expectancy_r": 0.17848211419905943,
+            "strategy_return": 0.1563907,
+            "max_drawdown": 0.18331095084215288,
+            "profit_factor": 1.2988142349538214,
+            "by_setup": {
+              "Pullback": {
+                "trades": 87,
+                "expectancy_r": 0.004032680869958477,
+                "pnl": -1506.19
+              },
+              "Tight consolidation": {
+                "trades": 110,
+                "expectancy_r": 0.3164557569229847,
+                "pnl": 17145.26
+              }
+            },
+            "by_reason": {
+              "gap stop": {
+                "trades": 9,
+                "expectancy_r": -0.9937692749414656,
+                "pnl": -4900.39
+              },
+              "stop": {
+                "trades": 100,
+                "expectancy_r": -0.7899999999999989,
+                "pnl": -42920.96
+              },
+              "time": {
+                "trades": 62,
+                "expectancy_r": 0.6271561612727077,
+                "pnl": 19795.56
+              },
+              "trail": {
+                "trades": 26,
+                "expectancy_r": 3.239277614337689,
+                "pnl": 43664.86
+              }
+            }
           }
         }
       },
@@ -750,6 +791,344 @@
                 "trades": 47,
                 "expectancy_r": 1.9412294155467447,
                 "pnl": 42394.66
+              }
+            }
+          },
+          "close-ema20": {
+            "closed_trades": 217,
+            "expectancy_r": -0.04559314917651302,
+            "strategy_return": -0.05559499999999995,
+            "max_drawdown": 0.21795705330081971,
+            "profit_factor": 0.8875263401980001,
+            "by_setup": {
+              "Pullback": {
+                "trades": 105,
+                "expectancy_r": -0.1171590023307423,
+                "pnl": -6290.9
+              },
+              "Tight consolidation": {
+                "trades": 112,
+                "expectancy_r": 0.021499838155576934,
+                "pnl": 731.4
+              }
+            },
+            "by_reason": {
+              "gap stop": {
+                "trades": 9,
+                "expectancy_r": -1.0239611661368075,
+                "pnl": -4175.92
+              },
+              "stop": {
+                "trades": 112,
+                "expectancy_r": -0.8214285714285702,
+                "pnl": -40996.19
+              },
+              "time": {
+                "trades": 65,
+                "expectancy_r": 0.1977558988687156,
+                "pnl": 3812.01
+              },
+              "trail": {
+                "trades": 31,
+                "expectancy_r": 2.531219474111654,
+                "pnl": 35800.6
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "wide-risk-on-contraction",
+        "exits": {
+          "fixed": {
+            "closed_trades": 210,
+            "expectancy_r": -0.05689504804398852,
+            "strategy_return": -0.05145350000000004,
+            "max_drawdown": 0.08941196704556975,
+            "profit_factor": 0.8873225515265324,
+            "by_setup": {
+              "Pullback": {
+                "trades": 70,
+                "expectancy_r": -0.17983219833812536,
+                "pnl": -5947.79
+              },
+              "Tight consolidation": {
+                "trades": 140,
+                "expectancy_r": 0.004573527103079905,
+                "pnl": 802.44
+              }
+            },
+            "by_reason": {
+              "T2": {
+                "trades": 22,
+                "expectancy_r": 2.1003754718479493,
+                "pnl": 21852.37
+              },
+              "gap stop": {
+                "trades": 7,
+                "expectancy_r": -1.3748955508758547,
+                "pnl": -4425.51
+              },
+              "stop": {
+                "trades": 76,
+                "expectancy_r": -0.999999999999999,
+                "pnl": -35500.97
+              },
+              "time": {
+                "trades": 105,
+                "expectancy_r": 0.26160046082131844,
+                "pnl": 12928.77
+              }
+            }
+          },
+          "uncapped-trail": {
+            "closed_trades": 191,
+            "expectancy_r": -0.06040624052593957,
+            "strategy_return": -0.0484367,
+            "max_drawdown": 0.11197152525906895,
+            "profit_factor": 0.8724961476694485,
+            "by_setup": {
+              "Pullback": {
+                "trades": 59,
+                "expectancy_r": -0.1876017774973374,
+                "pnl": -4880.92
+              },
+              "Tight consolidation": {
+                "trades": 132,
+                "expectancy_r": -0.0035536899099359955,
+                "pnl": 37.25
+              }
+            },
+            "by_reason": {
+              "gap stop": {
+                "trades": 5,
+                "expectancy_r": -1.2594545525166365,
+                "pnl": -2796.82
+              },
+              "stop": {
+                "trades": 81,
+                "expectancy_r": -0.8024691358024681,
+                "pnl": -30233.7
+              },
+              "time": {
+                "trades": 62,
+                "expectancy_r": -0.03937238005770347,
+                "pnl": -964.13
+              },
+              "trail": {
+                "trades": 43,
+                "expectancy_r": 1.446529497342006,
+                "pnl": 29150.98
+              }
+            }
+          },
+          "close-ema20": {
+            "closed_trades": 181,
+            "expectancy_r": 0.11759699590369924,
+            "strategy_return": 0.08759899999999998,
+            "max_drawdown": 0.16583788489690487,
+            "profit_factor": 1.208649091717783,
+            "by_setup": {
+              "Pullback": {
+                "trades": 58,
+                "expectancy_r": -0.03652364208758879,
+                "pnl": -2188.63
+              },
+              "Tight consolidation": {
+                "trades": 123,
+                "expectancy_r": 0.19027176828983505,
+                "pnl": 10948.53
+              }
+            },
+            "by_reason": {
+              "gap stop": {
+                "trades": 7,
+                "expectancy_r": -1.2318041449263932,
+                "pnl": -4042.32
+              },
+              "stop": {
+                "trades": 72,
+                "expectancy_r": -0.8611111111111099,
+                "pnl": -31784.68
+              },
+              "time": {
+                "trades": 74,
+                "expectancy_r": 0.44305320439676915,
+                "pnl": 16134.72
+              },
+              "trail": {
+                "trades": 28,
+                "expectancy_r": 2.111491005274761,
+                "pnl": 28452.18
+              }
+            }
+          },
+          "close-ema20-higher-risk": {
+            "closed_trades": 180,
+            "expectancy_r": 0.14098575220141166,
+            "strategy_return": 0.1777803,
+            "max_drawdown": 0.24114073922337875,
+            "profit_factor": 1.271927552936036,
+            "by_setup": {
+              "Pullback": {
+                "trades": 58,
+                "expectancy_r": -0.021515338242102763,
+                "pnl": -2824.2
+              },
+              "Tight consolidation": {
+                "trades": 122,
+                "expectancy_r": 0.2182403689696398,
+                "pnl": 20602.23
+              }
+            },
+            "by_reason": {
+              "gap stop": {
+                "trades": 7,
+                "expectancy_r": -1.2321541294460638,
+                "pnl": -6669.02
+              },
+              "stop": {
+                "trades": 71,
+                "expectancy_r": -0.8591549295774635,
+                "pnl": -48984.38
+              },
+              "time": {
+                "trades": 74,
+                "expectancy_r": 0.46536977082616793,
+                "pnl": 25843.98
+              },
+              "trail": {
+                "trades": 28,
+                "expectancy_r": 2.1630411164728582,
+                "pnl": 47587.44
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "wide-half-choppy-contraction",
+        "exits": {
+          "fixed": {
+            "closed_trades": 247,
+            "expectancy_r": -0.04144726002226373,
+            "strategy_return": -0.039652200000000026,
+            "max_drawdown": 0.0920043638650081,
+            "profit_factor": 0.9168010419331653,
+            "by_setup": {
+              "Pullback": {
+                "trades": 91,
+                "expectancy_r": -0.09191364215768366,
+                "pnl": -4078.48
+              },
+              "Tight consolidation": {
+                "trades": 156,
+                "expectancy_r": -0.012008537109935444,
+                "pnl": 113.26
+              }
+            },
+            "by_reason": {
+              "T2": {
+                "trades": 24,
+                "expectancy_r": 2.090815445665779,
+                "pnl": 22685.38
+              },
+              "gap stop": {
+                "trades": 10,
+                "expectancy_r": -1.340184420819961,
+                "pnl": -5580.69
+              },
+              "stop": {
+                "trades": 85,
+                "expectancy_r": -0.999999999999999,
+                "pnl": -36173.37
+              },
+              "time": {
+                "trades": 128,
+                "expectancy_r": 0.2967562522400132,
+                "pnl": 15103.46
+              }
+            }
+          },
+          "uncapped-trail": {
+            "closed_trades": 215,
+            "expectancy_r": -0.02948568127068171,
+            "strategy_return": -0.025413999999999937,
+            "max_drawdown": 0.1074305643400586,
+            "profit_factor": 0.9338872867978949,
+            "by_setup": {
+              "Pullback": {
+                "trades": 79,
+                "expectancy_r": -0.03496843306921024,
+                "pnl": -1967.89
+              },
+              "Tight consolidation": {
+                "trades": 136,
+                "expectancy_r": -0.02630084750535999,
+                "pnl": -573.5
+              }
+            },
+            "by_reason": {
+              "gap stop": {
+                "trades": 8,
+                "expectancy_r": -1.2593560143314761,
+                "pnl": -3951.99
+              },
+              "stop": {
+                "trades": 86,
+                "expectancy_r": -0.7906976744186037,
+                "pnl": -29314.61
+              },
+              "time": {
+                "trades": 71,
+                "expectancy_r": 0.028977665470376914,
+                "pnl": 8.68
+              },
+              "trail": {
+                "trades": 50,
+                "expectancy_r": 1.3935602478611682,
+                "pnl": 30716.53
+              }
+            }
+          },
+          "close-ema20": {
+            "closed_trades": 191,
+            "expectancy_r": 0.09626614106006366,
+            "strategy_return": 0.07197910000000007,
+            "max_drawdown": 0.1420985629570075,
+            "profit_factor": 1.1873339237234404,
+            "by_setup": {
+              "Pullback": {
+                "trades": 70,
+                "expectancy_r": 0.13277227929771987,
+                "pnl": 1945.29
+              },
+              "Tight consolidation": {
+                "trades": 121,
+                "expectancy_r": 0.07514688753414686,
+                "pnl": 5252.62
+              }
+            },
+            "by_reason": {
+              "gap stop": {
+                "trades": 9,
+                "expectancy_r": -1.2655832284959907,
+                "pnl": -4667.49
+              },
+              "stop": {
+                "trades": 71,
+                "expectancy_r": -0.8591549295774636,
+                "pnl": -27864.18
+              },
+              "time": {
+                "trades": 75,
+                "expectancy_r": 0.2035352091793592,
+                "pnl": 5518.97
+              },
+              "trail": {
+                "trades": 36,
+                "expectancy_r": 2.0975539252912236,
+                "pnl": 34210.61
               }
             }
           }
@@ -2060,6 +2439,262 @@
                 "trades": 20,
                 "expectancy_r": 2.391369739100731,
                 "pnl": 23132.4
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "wide-risk-on-contraction",
+        "exits": {
+          "fixed": {
+            "closed_trades": 85,
+            "expectancy_r": -0.01966781268258467,
+            "strategy_return": -0.004787499999999945,
+            "max_drawdown": 0.02946082267731598,
+            "profit_factor": 0.9748591822573794,
+            "by_setup": {
+              "Pullback": {
+                "trades": 32,
+                "expectancy_r": -0.21790083452946105,
+                "pnl": -3638.29
+              },
+              "Tight consolidation": {
+                "trades": 53,
+                "expectancy_r": 0.10002004956458597,
+                "pnl": 3156.78
+              }
+            },
+            "by_reason": {
+              "T2": {
+                "trades": 12,
+                "expectancy_r": 2.1004417642524884,
+                "pnl": 11826.31
+              },
+              "gap stop": {
+                "trades": 5,
+                "expectancy_r": -1.3441039716196228,
+                "pnl": -3147.29
+              },
+              "stop": {
+                "trades": 31,
+                "expectancy_r": -0.9999999999999984,
+                "pnl": -14153.56
+              },
+              "time": {
+                "trades": 37,
+                "expectancy_r": 0.29306634078509475,
+                "pnl": 4993.03
+              }
+            }
+          },
+          "uncapped-trail": {
+            "closed_trades": 76,
+            "expectancy_r": 0.03292736012143848,
+            "strategy_return": 0.020494900000000094,
+            "max_drawdown": 0.04246759617621143,
+            "profit_factor": 1.1286552859077275,
+            "by_setup": {
+              "Pullback": {
+                "trades": 29,
+                "expectancy_r": -0.15776896749593813,
+                "pnl": -2155.13
+              },
+              "Tight consolidation": {
+                "trades": 47,
+                "expectancy_r": 0.15059105163003256,
+                "pnl": 4004.04
+              }
+            },
+            "by_reason": {
+              "gap stop": {
+                "trades": 4,
+                "expectancy_r": -1.1769419798935992,
+                "pnl": -2173.1
+              },
+              "stop": {
+                "trades": 31,
+                "expectancy_r": -0.7419354838709669,
+                "pnl": -10655.25
+              },
+              "time": {
+                "trades": 22,
+                "expectancy_r": 0.0037278429037054177,
+                "pnl": -13.36
+              },
+              "trail": {
+                "trades": 19,
+                "expectancy_r": 1.5856965655222197,
+                "pnl": 14690.63
+              }
+            }
+          },
+          "close-ema20": {
+            "closed_trades": 69,
+            "expectancy_r": 0.5850568497355764,
+            "strategy_return": 0.1935829,
+            "max_drawdown": 0.05224995382332864,
+            "profit_factor": 2.245722126665137,
+            "by_setup": {
+              "Pullback": {
+                "trades": 27,
+                "expectancy_r": 0.1737697277304204,
+                "pnl": 1609.29
+              },
+              "Tight consolidation": {
+                "trades": 42,
+                "expectancy_r": 0.849455713881748,
+                "pnl": 17197.49
+              }
+            },
+            "by_reason": {
+              "gap stop": {
+                "trades": 4,
+                "expectancy_r": -1.176882186151482,
+                "pnl": -2153.04
+              },
+              "stop": {
+                "trades": 26,
+                "expectancy_r": -0.884615384615383,
+                "pnl": -11374.79
+              },
+              "time": {
+                "trades": 26,
+                "expectancy_r": 1.2340253012402747,
+                "pnl": 15551.17
+              },
+              "trail": {
+                "trades": 13,
+                "expectancy_r": 2.7685995033933475,
+                "pnl": 16783.44
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "wide-half-choppy-contraction",
+        "exits": {
+          "fixed": {
+            "closed_trades": 100,
+            "expectancy_r": 0.023446535995830266,
+            "strategy_return": 0.012602899999999861,
+            "max_drawdown": 0.024919820281133043,
+            "profit_factor": 1.0547987948949513,
+            "by_setup": {
+              "Pullback": {
+                "trades": 43,
+                "expectancy_r": -0.021719342369045755,
+                "pnl": -1050.35
+              },
+              "Tight consolidation": {
+                "trades": 57,
+                "expectancy_r": 0.057519040727227966,
+                "pnl": 2104.39
+              }
+            },
+            "by_reason": {
+              "T2": {
+                "trades": 13,
+                "expectancy_r": 2.097698785524509,
+                "pnl": 12479.95
+              },
+              "gap stop": {
+                "trades": 5,
+                "expectancy_r": -1.3441039716196228,
+                "pnl": -3147.29
+              },
+              "stop": {
+                "trades": 33,
+                "expectancy_r": -0.9999999999999988,
+                "pnl": -14228.15
+              },
+              "time": {
+                "trades": 49,
+                "expectancy_r": 0.3019405968543364,
+                "pnl": 5949.52
+              }
+            }
+          },
+          "uncapped-trail": {
+            "closed_trades": 84,
+            "expectancy_r": 0.07304440385519417,
+            "strategy_return": 0.02508149999999998,
+            "max_drawdown": 0.034730337289431645,
+            "profit_factor": 1.1635170494750344,
+            "by_setup": {
+              "Pullback": {
+                "trades": 37,
+                "expectancy_r": 0.10253265392642756,
+                "pnl": 920.91
+              },
+              "Tight consolidation": {
+                "trades": 47,
+                "expectancy_r": 0.04983024954379768,
+                "pnl": 1386.68
+              }
+            },
+            "by_reason": {
+              "gap stop": {
+                "trades": 4,
+                "expectancy_r": -1.1769419798935992,
+                "pnl": -2173.1
+              },
+              "stop": {
+                "trades": 32,
+                "expectancy_r": -0.7187499999999992,
+                "pnl": -10188.16
+              },
+              "time": {
+                "trades": 28,
+                "expectancy_r": 0.20882740023974486,
+                "pnl": 1209.91
+              },
+              "trail": {
+                "trades": 20,
+                "expectancy_r": 1.3998165318348914,
+                "pnl": 13458.93
+              }
+            }
+          },
+          "close-ema20": {
+            "closed_trades": 68,
+            "expectancy_r": 0.43523730050559917,
+            "strategy_return": 0.12406610000000007,
+            "max_drawdown": 0.05418691957983812,
+            "profit_factor": 1.8950960508944334,
+            "by_setup": {
+              "Pullback": {
+                "trades": 31,
+                "expectancy_r": 0.5806595811457866,
+                "pnl": 6250.54
+              },
+              "Tight consolidation": {
+                "trades": 37,
+                "expectancy_r": 0.3133970113205772,
+                "pnl": 5623.1
+              }
+            },
+            "by_reason": {
+              "gap stop": {
+                "trades": 4,
+                "expectancy_r": -1.176882186151482,
+                "pnl": -2153.04
+              },
+              "stop": {
+                "trades": 23,
+                "expectancy_r": -0.8695652173913032,
+                "pnl": -9410.31
+              },
+              "time": {
+                "trades": 25,
+                "expectancy_r": 0.31467676423058305,
+                "pnl": 1929.41
+              },
+              "trail": {
+                "trades": 16,
+                "expectancy_r": 2.9022966295763792,
+                "pnl": 21507.58
               }
             }
           }

@@ -12,8 +12,10 @@ def fill_price(bar, trigger, maximum):
     return max(opening, trigger)
 
 
-def simulate(sessions, signals, mode="fixed", starting_cash=100_000, rate=.0035, dp=20, adjustments=None):
-    uncapped = mode == "uncapped-trail"
+def simulate(sessions, signals, mode="fixed", starting_cash=100_000, rate=.0035, dp=20, adjustments=None, risk_rate=.005, heat_limit=.03):
+    close_ema20 = mode == "close-ema20"
+    uncapped = mode in ("uncapped-trail", "close-ema20")
+    trail_period = 20 if close_ema20 else 10
     cash = starting_cash
     positions, trades = {}, []
     histories = {}
@@ -46,7 +48,7 @@ def simulate(sessions, signals, mode="fixed", starting_cash=100_000, rate=.0035,
 
         for symbol in set(positions) | {x["ticker"] for x in pending}:
             if symbol not in histories:
-                prior = sessions[max(0,number-10):number]
+                prior = sessions[max(0,number-trail_period):number]
                 histories[symbol] = [s["securities"][symbol][2] for _,s in prior if symbol in s["securities"]]
             if symbol in prices:
                 histories[symbol].append(prices[symbol][2])
@@ -66,8 +68,8 @@ def simulate(sessions, signals, mode="fixed", starting_cash=100_000, rate=.0035,
             if resistance is not None and (resistance-fill)/risk < 1.25:
                 continue
             stop_cost = risk + (fill+signal["stop"])*rate/2
-            budget = min(equity*.005*signal.get("risk_scale", 1),
-                         equity*.03 - sum(p["initial_risk"] for p in positions.values()))
+            budget = min(equity*risk_rate*signal.get("risk_scale", 1),
+                         equity*heat_limit - sum(p["initial_risk"] for p in positions.values()))
             shares = min(math.floor((budget-dp)/stop_cost), math.floor(cash/(fill*(1+rate/2))))
             if shares <= 0:
                 continue
@@ -107,16 +109,16 @@ def simulate(sessions, signals, mode="fixed", starting_cash=100_000, rate=.0035,
                     position["stop"] = (position["fill"]*(1+rate/2)+dp/remaining)/(1-rate/2)
                 if high >= position["t2"]:
                     price, reason = position["t2"], "T2"
-            elif mode in ("single-trail", "uncapped-trail"):
+            elif mode in ("single-trail", "uncapped-trail", "close-ema20"):
                 if not uncapped and high >= position["t2"]:
                     price, reason = position["t2"], "T2"
-                elif not position["trail_armed"] and high >= position["fill"]+1.25*(position["fill"]-stop):
+                elif not position["trail_armed"] and (close if close_ema20 else high) >= position["fill"]+1.25*(position["fill"]-stop):
                     position["trail_armed"] = True
                     position["stop"] = (position["cost"]+dp)/(position["shares"]*(1-rate/2))
-            max_age = (40 if uncapped else 20) if position["trail_armed"] else (20 if mode == "hybrid" else 10)
+            max_age = (60 if close_ema20 else 40 if uncapped else 20) if position["trail_armed"] else (20 if mode == "hybrid" else 10)
             if price is None and age >= max_age:
                 price, reason = close, "time"
-            if price is None and (position["partial"] or position["trail_armed"]) and len(histories[symbol]) >= 10 and close < ema(histories[symbol][-30:],10):
+            if price is None and (position["partial"] or position["trail_armed"]) and len(histories[symbol]) >= trail_period and close < ema(histories[symbol][-3*trail_period:],trail_period):
                 position["exit_next"] = True
             if price is not None:
                 close_part(position, price, position["shares"])

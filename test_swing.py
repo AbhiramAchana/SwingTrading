@@ -126,6 +126,19 @@ class SwingDeskTests(unittest.TestCase):
         self.assertEqual(runner["by_setup"]["Pullback"]["pnl"], runner["closed_pnl"])
         self.assertEqual(runner["by_reason"]["trail"]["trades"], 1)
 
+    def test_ema20_runner_waits_for_close_before_arming_breakeven(self):
+        signal = {"ticker":"TEST","industry":"Example","trigger":100,"atr":5,
+                  "stop":95,"resistance":None,"setup":"Pullback","regime":"Risk-on"}
+        days = [session("2026-01-01",bar(100,101,99,100)),
+                session("2026-01-02",bar(100,108,99,104)),
+                session("2026-01-03",bar(104,107,98,107,prior=104)),
+                session("2026-01-04",bar(105,110,99,109,prior=107))]
+        signals = {days[0][0]: [signal]}
+        legacy = backtest.simulate(days, signals, mode="uncapped-trail", rate=0, dp=0)
+        close_only = backtest.simulate(days, signals, mode="close-ema20", rate=0, dp=0)
+        self.assertEqual(legacy["trades"][0]["exit"], "2026-01-03")
+        self.assertEqual(close_only["trades"][0]["exit"], "2026-01-04")
+
     def test_single_exit_trail_arms_then_covers_costs_at_stop(self):
         signal = {"ticker":"TEST","industry":"Example","trigger":100,
                   "atr":5,"stop":95,"resistance":None}

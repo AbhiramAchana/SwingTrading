@@ -182,7 +182,7 @@ def scan(args):
         cutoff -= dt.timedelta(days=1)
     sessions = None
     if args.source == "nse":
-        required = (253 if args.rules in ("leadership","leader-baseline") else 61) + args.backtest_sessions
+        required = (253 if args.rules in ("leadership","leadership-wide","leader-baseline") else 61) + args.backtest_sessions
         sessions = nse.read_history(cutoff, args.history_dir, required, args.session_calendar) if args.history_dir else nse.history(cutoff, CACHE / "nse", required)
         benchmark = [[day, *data["index"], 0] for day, data in sessions]
     else:
@@ -215,8 +215,8 @@ def scan(args):
     if args.backtest_sessions and args.block_flagged and undated_flags:
         raise ValueError("Every risk flag needs known_on for a replay with event blocking")
     adjustments = strategy.corporate_actions(args.corporate_actions)
-    strict = args.rules in ("tight","leadership")
-    history_size = 252 if args.rules in ("leadership","leader-baseline") else 60
+    strict = args.rules in ("tight","leadership","leadership-wide")
+    history_size = 252 if args.rules in ("leadership","leadership-wide","leader-baseline") else 60
     amount = args.min_turnover * 10_000_000
     exclusions = {}
     screening_flags = {}
@@ -259,7 +259,7 @@ def scan(args):
             if status == "screened":
                 if (args.block_flagged or ((args.nse_earnings or args.nse_surveillance) and screen_date == session)) and applicable:
                     status = "event or surveillance"
-                elif args.rules in ("tight","leadership"):
+                elif args.rules in ("tight","leadership","leadership-wide"):
                     relative = context["sector_rs"].get(current[symbol])
                     status, data = strategy.experimental(symbol, current[symbol], rows, index,
                         amount, args.rules, relative)
@@ -301,6 +301,7 @@ def scan(args):
             candidates.append(data)
     experiments = None
     replay_error = None
+    replay_plans = None
     if args.backtest_sessions:
         start = len(sessions) - args.backtest_sessions
         signals = {}
@@ -309,10 +310,12 @@ def scan(args):
             signals[sessions[i][0]] = sorted((r for _,_,r in eligible
                 if r and r["quality"] == "Plan ready" and r["risk_scale"] > 0),
                 key=lambda r:(r["score"],r["ticker"]),reverse=True)
+        if args.replay_plans:
+            replay_plans = [dict(row, session=day) for day, entries in signals.items() for row in entries]
         try:
-            def simulate(mode, selected_signals):
+            def simulate(mode, selected_signals, **sizing):
                 return backtest.simulate(sessions[start-1:], selected_signals, mode,
-                    args.backtest_capital, args.round_trip_cost/100, args.dp_fee, adjustments)
+                    args.backtest_capital, args.round_trip_cost/100, args.dp_fee, adjustments, **sizing)
 
             modes = ("fixed", "hybrid", "single-trail")
             if args.replay_diagnostics:
@@ -328,8 +331,11 @@ def scan(args):
                               and (row["regime"] == "Risk-on" or (choppy_risk and row["regime"] == "Choppy"))]
                         for day, entries in signals.items()
                     }
-                    for mode in ("fixed", "uncapped-trail"):
+                    for mode in ("fixed", "uncapped-trail", "close-ema20"):
                         experiments[f"{name}/{mode}"] = simulate(mode, contraction)
+                    if name == "risk-on-contraction" and args.rules == "leadership-wide":
+                        experiments[f"{name}/close-ema20-higher-risk"] = simulate(
+                            "close-ema20", contraction, risk_rate=.0075, heat_limit=.05)
         except ValueError as error:
             if not args.allow_replay_failure:
                 raise
@@ -337,6 +343,7 @@ def scan(args):
             print(f"Historical replay unavailable: {error}", flush=True)
     candidates.sort(key=lambda row: row["score"], reverse=True)
     return {
+        **({"replay_plans": replay_plans} if replay_plans is not None else {}),
         "session": session, "expected_date": cutoff.isoformat(),
         "universe": len(current_roster), "attempted": len(watchlist), "coverage": coverage,
         "min_turnover": args.min_turnover, "candidates": candidates,
@@ -378,7 +385,7 @@ def main():
     parser.add_argument("--json-only", action="store_true", help="Skip HTML generation; requires --result-json")
     parser.add_argument("--report-name", default="Latest scan.html", help="Local HTML output filename")
     parser.add_argument("--publish-dir", type=pathlib.Path, help="Write an index.html snapshot for static hosting")
-    parser.add_argument("--rules", choices=("baseline","tight","leader-baseline","leadership"), default="baseline")
+    parser.add_argument("--rules", choices=("baseline","tight","leader-baseline","leadership","leadership-wide"), default="baseline")
     parser.add_argument("--sector-floor", type=float, help="Optional minimum industry-proxy 20-day RS versus Nifty 50, in percentage points")
     parser.add_argument("--risk-off-only", action="store_true", help="Block Risk-off or unknown regimes without reducing Choppy sizing")
     parser.add_argument("--regime-gate", action="store_true", help="Apply experimental market-regime sizing")
@@ -392,6 +399,7 @@ def main():
     parser.add_argument("--history-dir", type=pathlib.Path, help="Read a complete normalized NSE archive without downloading")
     parser.add_argument("--backtest-end", type=dt.date.fromisoformat, help="Replay cutoff, YYYY-MM-DD")
     parser.add_argument("--allow-replay-failure", action="store_true", help="Publish the screen if the optional replay has a data error")
+    parser.add_argument("--replay-plans", action="store_true", help="Include dated entries in research JSON for Focus replay")
     parser.add_argument("--replay-diagnostics", action="store_true", help="Add uncapped EMA and contraction-only comparisons")
     parser.add_argument("--backtest-sessions", type=int, default=0)
     parser.add_argument("--backtest-capital", type=float, default=100000)
@@ -415,6 +423,8 @@ def main():
 
     if not math.isfinite(args.min_turnover) or args.min_turnover < 0:
         parser.error("--min-turnover must be finite and non-negative")
+    if args.replay_plans and (not args.json_only or not args.backtest_sessions):
+        parser.error("--replay-plans requires --json-only and a replay window")
     if args.json_only and (not args.result_json or args.publish_dir):
         parser.error("--json-only requires --result-json and cannot publish HTML")
     if pathlib.Path(args.report_name).name != args.report_name or not args.report_name.endswith(".html"):

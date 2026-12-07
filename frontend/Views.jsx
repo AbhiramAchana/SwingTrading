@@ -269,7 +269,12 @@ export function IntradayLab() {
             the top 35% of the breakout bar. Looks for completed bar closes by
             11:30 or from 13:35 to 14:45 IST. Each result is an independent
             paper scenario, with estimated NSE fees and 0.05% slippage per side.
-            Delivery carry is evaluated at 15:20 from the last completed bar.
+            An opening range above max chase stays on watch for a VWAP pullback
+            through 11:30. Focus skips trades if estimated fees exceed 10% of
+            gross stop risk. Intraday exits at the modeled target or by 15:20.
+            Delivery can exit at the next open after a five-minute close
+            below VWAP. At 15:20 only qualifying pullbacks and tight
+            consolidations are eligible for carry.
           </p>
         </Disclosure>
       </section>

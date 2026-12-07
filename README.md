@@ -292,3 +292,27 @@ The hosted refresh can publish EOD prices and cash-series flags if the board
 meeting endpoint is unavailable. The snapshot labels earnings coverage as
 unavailable in that case. ASM/GSM are checked independently and unavailable
 coverage is displayed by report. Current memberships are excluded from past signals.
+
+### Swing and Focus validation
+
+The daily research option `--rules leadership-wide --risk-off-only --sector-floor 0
+--replay-diagnostics` excludes breakout entries from the wide-stop trial. Its
+stop uses the five-session low minus 0.25 ATR, with a minimum distance of 1.25
+ATR from the trigger and a maximum distance of 3 ATR. The new runner arms its
+fee-adjusted breakeven stop only after a daily close at +1.25R. It exits at the
+next open after a close below the 20-day EMA, with a 60-session armed cap
+measured from entry. An unarmed trade still expires after 10 sessions.
+The separate sizing trial uses 0.75% initial risk and 5% portfolio heat.
+Replay assumes zero return on idle cash. Historical event exclusions require
+verified dated inputs with `known_on`. The public scan reports live feed
+coverage and filters known events independently of these experiments.
+
+The Focus watchlist models the intraday target or the 15:20 exit, and filters
+known event flags and fee-heavy trades. Delivery exits on a completed close
+below VWAP at the next available bar open. Qualifying contraction entries can
+carry with an uncapped daily EMA20 trail. To prepare historical Focus plans,
+run the daily replay with `--replay-plans --json-only --result-json` and pass
+that JSON directly to `focus_research.mjs`. Supply authorized five-minute NSE
+stock and Nifty BeES bars and split-compatible daily bars for carry. The Focus
+report includes the benchmark's tested date range and modeled fee/event
+exclusions. Use the private Breeze or Dhan setup above for authorized data.
