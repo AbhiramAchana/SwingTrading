@@ -28,6 +28,7 @@ const views = {
   exclusions: Exclusions,
   "day-suggestions": Suggestions,
   "daily-chart": PriceChart,
+  "day-chart": PriceChart,
   "focus-results": FocusCards,
   "paper-book": PaperPositions,
   "journal-entries": JournalRows,

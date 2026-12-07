@@ -35,6 +35,11 @@ function ReplayCard({ mode, result, datedRoster }) {
       [result.average_win_r, result.average_loss_r].map(risk).join(" / "),
     ],
   ];
+  if (result.longest_loss_streak != null) values.push(["Longest losing streak", result.longest_loss_streak]);
+  if (result.holding_sessions_avg != null) values.push(["Avg. hold in sessions", formats.number(result.holding_sessions_avg)]);
+  if (result.expectancy_iid_95) values.push(["Expectancy 95% range (IID)", result.expectancy_iid_95.map(risk).join(" to ")]);
+  if (result.price_benchmarks?.["nifty 500"] != null) values.push(["Nifty 500 price return", percent(result.price_benchmarks["nifty 500"])]);
+  if (result.price_benchmarks?.["nifty midcap 150"] != null) values.push(["Nifty Midcap 150 price return", percent(result.price_benchmarks["nifty midcap 150"])]);
   const regimes = Object.entries(result.by_regime ?? {}).map(
     ([name, stats]) =>
       name +
@@ -63,6 +68,7 @@ function ReplayCard({ mode, result, datedRoster }) {
       {regimes.length > 0 && <p>{regimes.join(" · ")}</p>}
       <TradeBreakdown stats={result.by_setup} title="Closed trades by setup" />
       <TradeBreakdown stats={result.by_reason} title="Closed trades by final exit reason" />
+      {result.expectancy_iid_95 && <p>The expectancy range assumes independent trades. Overlap and shared market exposure can make it too narrow.</p>}
       {result.benchmark_start && (
         <p>
           Returns use the {result.benchmark_start} close as the starting point.

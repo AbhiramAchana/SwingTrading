@@ -1,6 +1,6 @@
 """Daily-bar portfolio simulator with explicit fill ordering and costs."""
 import math
-from statistics import mean
+from statistics import mean, stdev
 from strategy import ema
 from nse import compatible_action_basis
 
@@ -71,6 +71,8 @@ def simulate(sessions, signals, mode="fixed", starting_cash=100_000, rate=.0035,
             budget = min(equity*risk_rate*signal.get("risk_scale", 1),
                          equity*heat_limit - sum(p["initial_risk"] for p in positions.values()))
             shares = min(math.floor((budget-dp)/stop_cost), math.floor(cash/(fill*(1+rate/2))))
+            if "max_position_value" in signal:
+                shares = min(shares, math.floor(signal["max_position_value"]/fill))
             if shares <= 0:
                 continue
             cost = shares*fill*(1+rate/2)
@@ -125,7 +127,7 @@ def simulate(sessions, signals, mode="fixed", starting_cash=100_000, rate=.0035,
                 pnl = position["proceeds"] - position["cost"]
                 trades.append({"ticker":symbol,"entry":position["date"],"exit":date,
                     "pnl":pnl,"r":pnl/position["initial_risk"],"reason":reason,"regime":position["regime"],
-                    "setup":position["setup"]})
+                    "setup":position["setup"],"holding_sessions":age})
                 del positions[symbol]
         equity = cash + sum(p["last"]*p["shares"] for p in positions.values())
         peak = max(peak,equity)
@@ -158,13 +160,30 @@ def simulate(sessions, signals, mode="fixed", starting_cash=100_000, rate=.0035,
     first_index = sessions[0][1].get("index")
     last_index = sessions[-1][1].get("index")
     benchmark_return = last_index[2]/first_index[2]-1 if first_index and last_index else None
+    loss_streak = longest_loss_streak = 0
+    for trade in trades:
+        loss_streak = loss_streak + 1 if trade["r"] < 0 else 0
+        longest_loss_streak = max(longest_loss_streak, loss_streak)
+    trade_r = [trade["r"] for trade in trades]
+    expectancy = average(trade_r)
+    interval = None
+    if len(trade_r) > 1:
+        margin = 1.96 * stdev(trade_r) / math.sqrt(len(trade_r))
+        interval = [expectancy - margin, expectancy + margin]
+    price_benchmarks = {}
+    for name in ("nifty 500", "nifty midcap 150"):
+        start = sessions[0][1].get("indices", {}).get(name)
+        end = sessions[-1][1].get("indices", {}).get(name)
+        price_benchmarks[name] = end/start-1 if start and end else None
     return {"starting_equity":starting_cash,"closed_pnl":round(closed_pnl,2),
             "partial_pnl":round(partial_pnl,2),"realized_pnl":round(realized,2),
             "open_mtm":round(ending_equity-starting_cash-realized,2),
             "benchmark_start":sessions[0][0],"benchmark_return":benchmark_return,
             "strategy_return":ending_equity/starting_cash-1,
             "closed_trades":len(trades),"open_positions":len(positions),"win_rate":len(winners)/len(trades) if trades else None,
-            "expectancy_r":average([t["r"] for t in trades]),"average_win_r":average(winners),
+            "expectancy_r":expectancy,"average_win_r":average(winners),
             "average_loss_r":average(losers),"profit_factor":positive/negative if negative else None,
             "max_drawdown":drawdown,"ending_equity":equity_curve[-1][1],**breakdowns,
+            "longest_loss_streak":longest_loss_streak,"holding_sessions_avg":average([t["holding_sessions"] for t in trades]),
+            "expectancy_iid_95":interval,"price_benchmarks":price_benchmarks,
             "trades":trades,"equity":equity_curve}

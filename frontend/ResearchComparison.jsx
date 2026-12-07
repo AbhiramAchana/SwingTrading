@@ -8,6 +8,7 @@ const modes = {
   fixed:'Fixed exit', hybrid:'Hybrid exit', 'single-trail':'Single-exit EMA trail', 'uncapped-trail':'Uncapped EMA trail',
 };
 const labels = {
+  'swing-v1':'Swing v1 audit candidate',
   'wide-risk-on-contraction':'Wider stops, Risk-on contractions',
   'wide-half-choppy-contraction':'Wider stops, contractions with half risk in Choppy',
   'baseline-risk-on-contraction':'Baseline pullbacks and tight consolidations, Risk-on only',
@@ -65,6 +66,13 @@ export function ResearchComparison() {
         return (
           <details key={name}>
             <summary>{labels[name]} trade breakdown</summary>
+            {result.expectancy_iid_95 && (
+              <p>Win rate {percent(result.win_rate)} | Avg. win {result.average_win_r?.toFixed(2)}R
+                | Avg. loss {result.average_loss_r?.toFixed(2)}R | Longest losing streak {result.longest_loss_streak}
+                | Avg. hold {result.holding_sessions_avg?.toFixed(1)} sessions
+                | Approx. 95% expectancy range {result.expectancy_iid_95.map(value=>value.toFixed(3)+'R').join(' to ')}.
+                The range assumes independent trades.</p>
+            )}
             <TradeBreakdown stats={result.by_setup} title="Closed trades by setup" />
             <TradeBreakdown stats={result.by_reason} title="Closed trades by final exit reason" />
           </details>

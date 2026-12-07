@@ -155,3 +155,21 @@ a VWAP pullback, blocks fee-heavy and flagged entries, and trails qualified
 delivery carries using EMA20. A local JSON export contains 1,426 dated
 research plans. The two-year broker replay still needs authorized five-minute
 bars. No live pilot execution was performed.
+
+## December 7 swing audit
+
+The hosted manual refresh succeeded and the December 7 Vercel snapshot reports
+verified adjustments loaded. The public scan still uses baseline. Swing v1 is
+available in the feature branch for local research and is recorded in the
+250-session comparison. Its fixed exit returned -4.30% over 72 trades with
+-0.161R expectancy. On the matched 1,000-session run, fixed returned -13.67%
+on 379 trades (-0.131R) and hybrid returned -7.37% on 292 trades (-0.115R).
+The replay uses the current constituent roster and the
+period has already been inspected. Use a future period and dated rosters for
+prospective evaluation.
+
+The optional NSE delivery file responded during validation and returned HTTP
+403 on a later attempt. Missing delivery data does not block a snapshot.
+The chart schema allows old array rows and new named rows. The private broker
+replay still requires licensed five-minute data and dated plans. No trades
+were executed.

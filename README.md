@@ -1,5 +1,23 @@
 # SwingTrading
 
+## Swing v1 audit candidate
+
+Run an end-of-day research scan with `python scan.py --rules swing-v1`.
+This version scores regular-session setups with published point components,
+separates modeled target multiples from measured overhead room, and flags
+heavy selling, failed pivots, and recent volume shocks. Risk-off and unknown
+regimes pause new risk. Choppy risk is halved. The November 8, 2026 NSE
+Muhurat session is excluded from signal indicators. The raw record remains
+available for price continuity and modeling existing exits.
+
+For a prospective holdout, freeze the strategy before collecting future
+sessions and keep the dates and rules fixed. Existing windows use the current
+constituent roster unless dated membership input is supplied. These results
+are historical research and keep their original assumptions. Delivery data
+is sourced from the current NSE deliverable report when available. Historical
+broker candles, FII/DII flows, and bulk/block coverage are separate inputs.
+
+
 Swing Desk is a local Nifty 500 swing-trade research screener for Windows. It ranks end-of-day breakouts, pullbacks, and tight consolidations, then shows conditional targets, invalidation levels, and position-size scenarios.
 
 ## Run locally

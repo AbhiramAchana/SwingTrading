@@ -22,7 +22,7 @@ export function SwingScan() {
           <label>Stock <input id="search" type="search" placeholder="Search name or symbol" /></label>
           <button id="ready-only" type="button" className="primary" aria-pressed="true">Plan ready</button>
           <button id="contractions-only" type="button" aria-pressed="false">Leading contractions</button>
-          <button id="reset-filters" type="button">All setups</button>
+          <button id="reset-filters" type="button" aria-pressed="false">All setups</button>
         </div>
         <Disclosure label="More filters">
           <div className="controls">
@@ -51,6 +51,7 @@ export function SwingScan() {
               <option>All</option>
               <option>Plan ready</option>
               <option>Wait for room</option>
+              <option>Review</option>
               <option>Extended</option>
             </select>
           </label>
@@ -114,6 +115,7 @@ export function SwingScan() {
         <p id="scan-coverage"></p>
         <p id="market-summary"></p>
         <p id="market-detail"></p>
+        <p id="industry-summary"></p>
       </section>
       <Disclosure label="Excluded symbols">
         <div id="exclusions"></div>
@@ -133,10 +135,15 @@ export function TradePlan() {
         <p id="levels">
           Choose View plan on a Swing scan row to see entry, exits and position sizing.
         </p>
+        <p id="setup-checks"></p>
         <div className="controls">
           <label>
             Account ₹{" "}
             <input id="capital" type="number" min="0" defaultValue="100000" />
+          </label>
+          <label>
+            Portfolio heat cap %
+            <input id="portfolio-heat" type="number" min="0" max="5" step="0.25" defaultValue="3" />
           </label>
           <label>
             Base risk per trade %{" "}
@@ -388,6 +395,7 @@ export function IntradayLab() {
             <tbody id="day-rows"></tbody>
           </table>
         </div>
+        <div id="day-chart" className="desk-chart" hidden></div>
         <p>
           The 09:15–09:30 range sets the trigger and midpoint stop. Confirmation
           requires a completed close above the range by 14:00. The simulator
@@ -501,6 +509,7 @@ export function IntradayLab() {
           <button id="journal-export" type="button">
             Export paper account JSON
           </button>
+          <button id="journal-clear-intraday" type="button" disabled>Clear intraday fills on this device</button>
           <button id="journal-csv" type="button">
             Export CSV
           </button>

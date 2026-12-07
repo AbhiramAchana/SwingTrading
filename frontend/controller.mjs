@@ -61,6 +61,12 @@ export function mountDesk(root, data, present) {
   function markedPaperPositions(){
     return Object.entries(tracked).map(([ticker,row])=>({...row,mark:currentPaperMark(ticker,row)?.price}));
   }
+  const heatLimit=()=>Math.min(5,Math.max(0,Number(el('portfolio-heat').value)))/100;
+  function dailyStopPause() {
+    const date=istDate();
+    const exits=journal.filter(row=>row.date===date && row.proceeds!=null).slice(-3);
+    return exits.length===3 && exits.every(row=>row.pnl<0 && row.exit<=row.stop);
+  }
   function heat() {
     const positions = markedPaperPositions();
     const total = positions.reduce((sum,row)=>sum+row.risk,0);
@@ -77,7 +83,7 @@ export function mountDesk(root, data, present) {
     const confirmedCount=positions.filter(row=>row.confirmed).length;
     el('book-marks').textContent=marked.length+' of '+confirmedCount+
       ' open paper '+(confirmedCount===1?'position':'positions')+' marked'+(marked.length?' · Estimated unrealized net '+money(openNet):'');
-    el('heat').textContent=positions.length+(positions.length===1?' tracked simulation · ':' tracked simulations · ')+money(total)+' total modeled stop risk'+(capital>0?' ('+pct(total/capital)+' of account)':'')+(total>capital*.03 || breached.length || positions.length>6?' · Heat limit exceeded':'')+(breached.length?' · Concentration: '+breached.join(', '):'');
+    el('heat').textContent=positions.length+(positions.length===1?' tracked simulation · ':' tracked simulations · ')+money(total)+' total modeled stop risk'+(capital>0?' ('+pct(total/capital)+' of account)':'')+(total>capital*heatLimit() || breached.length || positions.length>6?' · Heat limit exceeded':'')+(breached.length?' · Concentration: '+breached.join(', '):'');
     el('reset-paper-account').disabled=!positions.length&&!journal.length;
     const book=el('paper-book');
     present('paper-book',{
@@ -93,7 +99,7 @@ export function mountDesk(root, data, present) {
   function confirmPaperEntry(ticker,row) {
     const capital=Number(el('capital').value);
     const account=paperRisk(markedPaperPositions(),journal,capital);
-    if(account.scale===0 || row.shares*row.entry*(1+row.rate/2)>account.cash ||
+    if(dailyStopPause() || account.scale===0 || row.shares*row.entry*(1+row.rate/2)>account.cash ||
        row.risk>capital*Number(el('risk-pct').value)/100*account.scale){
       el('book-status').textContent='Current cash or risk limits are below this saved plan. Resize it before confirming.';
       return;
@@ -131,7 +137,7 @@ export function mountDesk(root, data, present) {
     const entry = Number(el('fill').value);
     const capital = Math.max(0, Number(el('capital').value));
     const account=paperRisk(markedPaperPositions(),journal,capital);
-    const scale = (data.regime_gate ? r.risk_scale : 1)*account.scale;
+    const scale = ((data.regime_gate || data.rules==='swing-v1') ? r.risk_scale : 1)*account.scale;
     const riskRate=Math.min(100,Math.max(0,Number(el('risk-pct').value)))/100*scale;
     const riskBudget=capital*riskRate;
     el('effective-risk').textContent='Effective paper risk per trade '+pct(riskRate);
@@ -142,9 +148,13 @@ export function mountDesk(root, data, present) {
     const t2 = entry+2.5*loss;
     const rr = loss>0 ? (t1-entry)/loss : 0;
     let reason = '';
-    if (r.status==='Extended' || entry>r.max_chase) reason = 'Extended or above the maximum chase price.';
+    if (r.warnings?.length) reason = r.warnings.join('. ') + '.';
+    else if (r.quality==='Wait for room') reason = 'Overhead supply limits this plan.';
+    else if (r.status==='Extended' || entry>r.max_chase) reason = 'Extended or above the maximum chase price.';
     else if (entry<r.trigger || loss<=0) reason = 'Proposed fill is below the trigger or fails the stop check.';
     else if (rr<1.25) reason = 'Less than 1.25R of gross room to Target 1 at this fill.';
+    else if (data.rules==='swing-v1' && !['Risk-on','Choppy'].includes(r.regime)) reason = 'Market regime pauses new paper risk.';
+    else if (dailyStopPause()) reason = 'Three consecutive paper stop exits pause new entries for this session.';
     else if (account.scale===0) reason = 'The paper-account drawdown limit pauses new entries.';
     else if (scale===0) reason = 'The experimental regime gate blocks new risk.';
     const mode=el('exit-mode').value;
@@ -163,15 +173,24 @@ export function mountDesk(root, data, present) {
     el('ticket').hidden=true;
     if(reason){el('pnl').textContent='Sizing unavailable. '+reason; return;}
     const lossPerShare = loss + (entry+r.stop)*rate/2;
-    const shares = Math.max(0,Math.floor(Math.min((riskBudget-dp)/lossPerShare,account.cash/(entry*(1+rate/2)))));
+    const liquidityCap=r.max_position_value ?? (r.turnover>0?r.turnover*.01:Infinity);
+    const shares = Math.max(0,Math.floor(Math.min((riskBudget-dp)/lossPerShare,
+      account.cash/(entry*(1+rate/2)),liquidityCap/entry)));
     const stopRisk=shares*lossPerShare+(shares?dp:0);
+    if(r.grade && shares && r.resistance!=null){
+      const netRoom=((r.resistance-entry-(entry+r.resistance)*rate/2)*shares-dp)/stopRisk;
+      if(netRoom<1.5){
+        el('pnl').textContent='Sizing unavailable. Overhead room is '+num(netRoom)+'R net at this fill and quantity.';
+        return;
+      }
+    }
     const pnl=(target, quantity)=>quantity*(target-entry-(entry+target)*rate/2)-(quantity?dp:0);
     const breakeven=(shares*entry*(1+rate/2)+dp)/(shares*(1-rate/2));
     el('pnl').textContent = runner
       ? quantity(shares,'share')+' | Modeled stop loss '+money(stopRisk)+(shares?' | Fee-adjusted breakeven '+money(breakeven):'')+' | Gaps may increase the loss.'
       : quantity(shares,'share')+' · T1 '+money(t1)+' · T2 '+money(t2)+' · '+num(rr)+'R gross at T1 · Net all-out T1 '+money(pnl(t1,shares))+' · Net all-out T2 '+money(pnl(t2,shares))+(mode==='hybrid' && shares>=2?' · Net half T1 / half T2 '+money(pnl(t1,Math.floor(shares/2))+pnl(t2,Math.ceil(shares/2))):'')+' · Modeled stop loss '+money(stopRisk)+'. Gaps may increase the loss.';
     const others=Object.entries(tracked).filter(([ticker])=>ticker!==r.ticker).map(([,value])=>value);
-    if(!tracked[r.ticker]?.confirmed && shares && others.length<(r.slots || 6) && others.filter(row=>r.industry && row.industry===r.industry).length<2 && others.reduce((sum,row)=>sum+row.risk,0)+stopRisk<=capital*.03){
+    if(!tracked[r.ticker]?.confirmed && shares && others.length<(r.slots || 6) && others.filter(row=>r.industry && row.industry===r.industry).length<2 && others.reduce((sum,row)=>sum+row.risk,0)+stopRisk<=capital*heatLimit()){
       eligible={risk:stopRisk,shares,industry:r.industry,date:data.session,entry,stop:r.stop,target:t1,target2:t2,rate,dp,setup:r.setup,regime:r.regime,exitMode:mode};
       el('track').textContent=tracked[r.ticker]?'Update tracked simulation':'Track simulated position';
       el('track').disabled=false;
@@ -202,7 +221,9 @@ export function mountDesk(root, data, present) {
   function showPlan(r) {
     selected = r;
     el("day-plan").disabled = false;
-    const bars = (r.daily_chart || []).map(([label,high,low,close,volume,open])=>({label,high,low,close,volume,open}));
+    const bars = (r.daily_chart || []).map(bar=>Array.isArray(bar)
+      ? {label:bar[0],high:bar[1],low:bar[2],close:bar[3],volume:bar[4],open:bar[5]}
+      : {...bar,label:bar.date});
     el('daily-chart-panel').hidden = !bars.length;
     present('daily-chart',{
       label:r.ticker+' daily candles and volume',bars,
@@ -213,9 +234,27 @@ export function mountDesk(root, data, present) {
       levels:planChartLevels(r.trigger,r.stop,r.target,r.target2,r.max_chase)
     });
     el("company").href = "https://www.screener.in/company/" + encodeURIComponent(r.ticker) + "/";
-    const instruction={Watch:'Watch for a move through',Triggered:'Signal already triggered at',Extended:'Extended beyond'};
-    el('levels').textContent = r.ticker+' · '+r.quality+'. '+instruction[r.status]+' ₹'+num(r.trigger)+'. Maximum modeled chase ₹'+num(r.max_chase)+'. Stop ₹'+num(r.stop)+'. ATR(14) ₹'+num(r.atr)+'. Overhead resistance '+(r.resistance==null?'none confirmed in the lookback':'₹'+num(r.resistance))+'.';
-    el('levels').textContent += ' Scenario T1 ₹'+num(r.target)+' and T2 ₹'+num(r.target2)+'.';
+    const instruction={Watch:'Wait for the trigger at',Triggered:'Triggered in the last completed session. Review the next open against',Extended:'Extended beyond'};
+    el('levels').textContent = r.ticker+' | '+r.quality+(r.grade?' | Grade '+r.grade+' ('+r.rank_points+'/100)':'')+
+      '. '+instruction[r.status]+' '+money(r.trigger)+'. Skip if the open exceeds '+money(r.max_chase)+
+      '. Initial stop '+money(r.stop)+'. ATR(14) '+money(r.atr)+'. ';
+    el('levels').textContent += r.resistance==null?'No overhead supply verified in available history. ':
+      'Overhead supply '+money(r.resistance)+(r.resistance_source?' ('+r.resistance_source+')':'')+
+      (r.resistance_r==null?'':', '+num(r.resistance_r)+'R gross, '+num(r.resistance_net_r)+'R modeled net'+(r.resistance_cost_assumptions ? ' at '+r.resistance_cost_assumptions.example_shares+' shares' : ''))+'. ';
+    el('levels').textContent += 'Scenario T1 '+money(r.target)+' and T2 '+money(r.target2)+'.';
+    const why=el('setup-checks');
+    why.textContent='';
+    if(r.points) {
+      const pts=Object.entries(r.points).map(([key,value])=>key.replaceAll('_',' ')+' '+value).join(' | ');
+      why.textContent='Ranking points: '+pts+'. '+(r.warnings.length?r.warnings.join('. '):'No setup checks flagged.');
+      const d=r.diagnostics;
+      why.append(' EMA20 '+money(d.ema20)+' | EMA50 '+money(d.ema50)+' | 52-week high '+money(d.high_52w)+
+        ' | 5-session range '+num(d.range_5d_pct)+'% | ADR20 '+num(d.adr20_pct)+'%.');
+      why.append(d.delivery_pct==null?' Delivery data unavailable.':' NSE delivery '+num(d.delivery_pct)+'%.');
+      const windows = Object.entries(r.relative_strength_windows ?? {});
+      if(windows.length) why.append(' RS percentile '+windows.map(([span,row])=>
+        span+' sessions '+num(row.percentile)+' (n='+row.coverage+')').join(' | ')+'.');
+    }
     if (r.industry) el('levels').textContent += ' Industry '+r.industry+
       (r.sector_rs==null?'.':' · 20-session industry proxy return '+num(100*r.sector_rs)+' percentage points vs Nifty 50.');
     el('fill').value=num(r.entry);
@@ -236,7 +275,13 @@ export function mountDesk(root, data, present) {
     const c = data.coverage;
     const m=data.context;
     el('market-summary').textContent = m ? m.regime+' · NSE breadth '+m.coverage+' / '+data.universe+' · Above EMA20 '+pct(m.breadth20)+' · Above EMA50 '+pct(m.breadth50)+' · Net 20-day highs/lows '+pct(m.net_high_low) : 'Official index and breadth context unavailable.';
+    if(m?.coverage200) el('market-summary').append(' | Above SMA200 '+pct(m.breadth200)+' (n='+m.coverage200+')');
+    if(m?.advances!=null) el('market-summary').append(' | Advances '+m.advances+' / declines '+m.declines);
+    if(m?.coverage252) el('market-summary').append(' | 52-week highs '+m.new_52w_highs+' / lows '+m.new_52w_lows+' (n='+m.coverage252+')');
     el('market-detail').textContent = m ? 'Nifty 50 '+num(m.nifty)+' (EMA20 '+num(m.nifty20)+', EMA50 '+num(m.nifty50)+') · Midcap 150 '+num(m.midcap)+' (EMA20 '+num(m.midcap20)+', EMA50 '+num(m.midcap50)+') · India VIX '+num(m.vix) : '';
+    const industryLeaders=Object.entries(m?.sector_rs ?? {}).sort((a,b)=>b[1]-a[1]).slice(0,5);
+    el('industry-summary').textContent=industryLeaders.length?'Leading industries vs Nifty 50 | '+
+      industryLeaders.map(([industry,value])=>industry+' '+num(value*100)+' pp').join(' | '):'';
     el('rules-summary').textContent='Active model: '+data.rules+' · Regime sizing '+(data.risk_off_only?'Risk-off and unknown entries blocked':data.regime_gate?'enabled':'research only')+' · '+(data.adjustments_loaded?'Supplied corporate-action factors applied where available.':'Price-basis breaks excluded pending adjustment review.');
     present('exclusions',{entries:Object.entries(data.exclusions),flags:data.screening_flags});
     const ist = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
@@ -247,20 +292,28 @@ export function mountDesk(root, data, present) {
     const pastRefresh = Number(ist.hour)*60 + Number(ist.minute) >= 16*60+30;
     const waiting = data.session < today && pastRefresh && !['Sat','Sun'].includes(ist.weekday);
     const source = el('source');
-    source.classList.toggle('warn', waiting || data.session !== data.expected_date);
     source.textContent = 'Latest NSE session: ' + data.session + ' | ' + (m?.regime ?? 'Market regime unavailable');
+    const missingCoverage = !data.nse_earnings_loaded || !data.nse_t2t_loaded ||
+      !['ASM','GSM'].every(kind=>data.nse_surveillance_loaded?.includes(kind));
+    source.classList.toggle('warn', missingCoverage || waiting || data.session !== data.expected_date);
+    if (missingCoverage) source.append(' | Some earnings or surveillance feeds unavailable.');
+    if (data.generated_at) source.append(' | Generated '+new Date(data.generated_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST');
     if (waiting) source.append(' | Today’s final scan has not been published. The shortlist is from the displayed session.');
     else if (data.session !== data.expected_date) source.append(' | Check the data date before using a plan.');
     el('scan-coverage').textContent = c.screened + ' / ' + data.universe + ' screened | ' + data.price_source +
       ' | Minimum turnover ' + data.min_turnover + ' crore | ' +
       (data.adjustments_latest_ex_date ? 'Latest verified split/bonus ex-date ' + data.adjustments_latest_ex_date :
         data.adjustments_loaded ? 'Verified factors loaded' : 'Verified factors unavailable');
-    const metrics = [['Screened', c.screened + ' / ' + data.universe], ['Candidates', data.candidates.length], ['Stale or missing', c.stale + c.unavailable + c['no NSE bar']], ['Short history', c['short history']], ['Price-basis review', c['price-basis review']], ['Unattempted', data.universe - data.attempted]];
+    const metrics = [['Screened', c.screened + ' / ' + data.universe], ['Candidates', data.candidates.length], ['Missing or stale bars', c.stale + c.unavailable + c['no NSE bar']], ['Short history', c['short history']], ['Price-basis review', c['price-basis review']], ['Unattempted', data.universe - data.attempted]];
     present('metrics',{metrics});
     const query = tickerQuery(el('search').value);
     const matchesQuery = new Set(findCompanies(catalog,query,catalog.length).map(row=>row.symbol));
     const industry=el('industry-rs').value;
-    const passingIndustry=r=>industry==='all'||(r.sector_rs!=null && (industry==='leading'?r.sector_rs>=0:r.sector_rs<0));
+    const industryStrength=r=>r.industry_rs_pp ?? (r.sector_rs==null?null:r.sector_rs*100);
+    const passingIndustry=r=>{
+      const relative=industryStrength(r);
+      return industry==='all'||(relative!=null && (industry==='leading'?relative>=0:relative<0));
+    };
     const matching = data.candidates.filter(r => passingIndustry(r) && ['setup','status','quality'].every(k => el(k).value === 'All' || el(k).value === r[k] ||
       (k==='setup' && el(k).value==='Contractions' && ['Pullback','Tight consolidation'].includes(r.setup))) && (!query || matchesQuery.has(r.ticker) || r.ticker.includes(query)));
     const sort=el('sort').value;
@@ -270,11 +323,19 @@ export function mountDesk(root, data, present) {
     }
     if(sort==='setup') matching.sort((a,b)=>a.setup.localeCompare(b.setup)||a.ticker.localeCompare(b.ticker));
     else if(sort==='upside') matching.sort((a,b)=>b.target/b.entry-a.target/a.entry);
-    else if(sort!=='rank') matching.sort((a,b)=>a[sort]==null?Number(b[sort]!=null):b[sort]==null?-1:(ascending?1:-1)*(a[sort]-b[sort])||a.ticker.localeCompare(b.ticker));
+    else if(sort!=='rank') {
+      const field=row=>sort==='sector_rs'?industryStrength(row):sort==='rs'?(row.rs_pp??row.rs):row[sort];
+      matching.sort((a,b)=>{
+        const left=field(a), right=field(b);
+        return left==null?Number(right!=null):right==null?-1:
+          (ascending?1:-1)*(left-right)||a.ticker.localeCompare(b.ticker);
+      });
+    }
     const pages=Math.max(1,Math.ceil(matching.length/pageSize));
     page=Math.min(page,pages-1);
     const ready=data.candidates.filter(r=>r.quality==='Plan ready').length;
     el('contractions-only').setAttribute('aria-pressed', String(el('setup').value==='Contractions' && industry==='leading' && el('quality').value==='Plan ready'));
+    el('reset-filters').setAttribute('aria-pressed', String(el('quality').value==='All' && el('setup').value==='All' && industry==='all' && !query && el('status').value==='All'));
     el('ready-only').setAttribute('aria-pressed', String(el('quality').value==='Plan ready'));
     el('filter-state').textContent = el('quality').value === 'Plan ready'
       ? matching.length + ' matching trade plans'
@@ -287,6 +348,13 @@ export function mountDesk(root, data, present) {
     el('next').disabled=page===pages-1;
     present('rows',{rows:matching.slice(page*pageSize,(page+1)*pageSize),names:companyNames,onPlan:showPlan});
   }
+  listen(el('swing-table'),'keydown',event=>{
+    if (!['j','k'].includes(event.key) || !event.target.matches('#rows button')) return;
+    const buttons=[...el('rows').querySelectorAll('button')];
+    const index=buttons.indexOf(event.target);
+    buttons.at(Math.max(0,Math.min(buttons.length-1,index+(event.key==='j'?1:-1))))?.focus();
+    event.preventDefault();
+  });
   ['setup','status','quality','search','sort','industry-rs'].forEach(id=>el(id).addEventListener('input',()=>{if(id==='sort') ascending=false;page=0;render();}));
   for(const button of root.querySelectorAll('[data-sort]')) listen(button,'click',()=>{
     ascending=el('sort').value===button.dataset.sort && !ascending;
@@ -301,13 +369,17 @@ export function mountDesk(root, data, present) {
   listen(el('reset-filters'),'click',()=>resetFilters());
   listen(el('ready-only'),'click',()=>resetFilters('Plan ready'));
   listen(el('contractions-only'),'click',()=>{
+    el('status').value='All';
+    el('search').value='';
+    el('sort').value='rank';
+    ascending=false;
     el('setup').value='Contractions';
     el('quality').value='Plan ready';
     el('industry-rs').value='leading';
     page=0;
     render();
   });
-  ['capital','risk-pct','cost','fill','dp','exit-mode'].forEach(id => el(id).addEventListener('input',size));
+  ['capital','risk-pct','portfolio-heat','cost','fill','dp','exit-mode'].forEach(id => el(id).addEventListener('input',size));
   let intradayRows;
   let pendingBars;
   let loadedSymbol;
@@ -388,6 +460,7 @@ export function mountDesk(root, data, present) {
     intradayRows = null;
     el('day-run').disabled = true;
     present('day-rows',{rows:[]});
+    el('day-chart').hidden=true;
     daySource.textContent = 'Loading five-minute NSE bars…';
     el('day-status').textContent = '';
     try {
@@ -452,6 +525,7 @@ export function mountDesk(root, data, present) {
     intradayRows = null;
     el('day-run').disabled = true;
     present('day-rows',{rows:[]});
+    el('day-chart').hidden=true;
     if (!file) {el('day-status').textContent='Choose a CSV to begin.';return;}
     try {
       if (file.size > 20*1024*1024) throw new Error('CSV must be 20 MB or smaller.');
@@ -474,6 +548,7 @@ export function mountDesk(root, data, present) {
         settings.positionCap<=0 || settings.risk<=0 || settings.capital<=0 || settings.rate>=1) {
       el('day-status').textContent='Check the lab inputs and the account and cost inputs in Trade plan.';
       present('day-rows',{rows:[]});
+    el('day-chart').hidden=true;
       return;
     }
     const results = intradayRows.map(row=>replaySession(row,settings));
@@ -482,6 +557,12 @@ export function mountDesk(root, data, present) {
       (closed.length?' · Mean net R '+num(closed.reduce((sum,r)=>sum+r.r,0)/closed.length):'')+
       (results.length>1000?' · Showing first 1,000 rows.':'');
     present('day-rows',{rows:results.slice(0,1000)});
+    const latest=intradayRows[0];
+    const levels=results[0];
+    el('day-chart').hidden=false;
+    present('day-chart',{label:latest.symbol+' five-minute chart for '+latest.date,
+      bars:[...latest.bars].sort(([a],[b])=>a-b).map(([minute,bar])=>({...bar,label:labelMinute(minute)})),
+      overlays:[],levels:planChartLevels(levels.trigger,levels.stop,levels.target)});
   }
   listen(el('day-run'),'click',runIntraday);
 
@@ -595,6 +676,7 @@ export function mountDesk(root, data, present) {
       'No fills recorded on this device.';
     el('journal-export').disabled=!journal.length&&!Object.keys(tracked).length;
     el('journal-csv').disabled=!journal.length;
+    el('journal-clear-intraday').disabled=!journal.some(row=>row.mode==='mis' && row.proceeds==null);
     present('journal-entries',{rows:journal.slice().reverse(),onSettle:row=>{
       const date=istDate();
       if(date<row.date){el('journal-status').textContent='Settlement cannot precede the recorded exit.';return;}
@@ -603,6 +685,12 @@ export function mountDesk(root, data, present) {
       size();
     }});
   }
+  listen(el('journal-clear-intraday'),'click',()=>{
+    if(!window.confirm('Clear manually logged intraday fills from this device?')) return;
+    journal=journal.filter(row=>row.mode!=='mis' || row.proceeds!=null);
+    saveJournal('Intraday fills cleared.');
+    size();
+  });
   listen(el('journal-form'),'submit',event=>{
     event.preventDefault();
     const symbol=tickerQuery(el('journal-symbol').value);

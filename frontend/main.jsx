@@ -11,7 +11,7 @@ async function loadSnapshot() {
   const response = await fetch("/snapshot.json", { cache: "no-cache" });
   if (!response.ok) throw new Error("Market snapshot could not be loaded.");
   const snapshot = await response.json();
-  if (!snapshot?.session || !Array.isArray(snapshot.candidates))
+  if (!snapshot?.session || !Array.isArray(snapshot.candidates) || ![undefined, 2].includes(snapshot.schema_version))
     throw new Error("Market snapshot is invalid.");
   return snapshot;
 }

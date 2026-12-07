@@ -174,6 +174,33 @@ def stock_history(symbol, sessions, count=60, strict=False, actions=None):
     return "screened", bars
 
 
+def delivery_percentages(session, payload=None):
+    day = dt.date.fromisoformat(session)
+    if payload is None:
+        url = f"https://archives.nseindia.com/products/content/sec_bhavdata_full_{day:%d%m%Y}.csv"
+        request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(request, timeout=10) as response:
+            payload = response.read()
+    reader = csv.DictReader(io.StringIO(payload.decode("utf-8-sig")), skipinitialspace=True)
+    if not {"SYMBOL","SERIES","DATE1","DELIV_PER"}.issubset(reader.fieldnames or ()):
+        raise ValueError("Invalid NSE deliverable report header")
+    result = {}
+    for row in reader:
+        if row["SERIES"] != "EQ":
+            continue
+        if dt.datetime.strptime(row["DATE1"].strip(), "%d-%b-%Y").date() != day:
+            raise ValueError("NSE deliverable report is from a different session")
+        try:
+            value = float(row["DELIV_PER"])
+        except (TypeError, ValueError):
+            continue
+        if 0 <= value <= 100:
+            result[row["SYMBOL"].strip()] = value
+    if not result:
+        raise ValueError("NSE deliverable report has no usable EQ values")
+    return result
+
+
 BOARD_MEETINGS = "https://www.nseindia.com/api/corporate-board-meetings?index=equities"
 
 
