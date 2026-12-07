@@ -73,7 +73,9 @@ function replayFocus(session,plan,history,benchmark,settings) {
     if(!bar) return {...result,status:'Incomplete five-minute data'};
     if(confirmed && fill==null){
       fill=bar.open;
-      const stop=(pullback?confirmed.low:Math.min(rangeLow,confirmed.low,plan.stop))-.15*plan.atr;
+      const structureLow=pullback ? (settings.hold ? Math.min(confirmed.low,plan.stop) : confirmed.low)
+        : Math.min(rangeLow,confirmed.low,plan.stop);
+      const stop=structureLow-.15*plan.atr;
       if(fill<trigger || fill>maxChase || stop<=0 || fill<=stop){
         return {...result,fill,stop,status:'Skipped · fill outside planned range'};
       }

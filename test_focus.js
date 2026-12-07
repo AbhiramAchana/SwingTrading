@@ -53,6 +53,10 @@ test('extended opening range can recover into a VWAP pullback and hit the MIS ta
  assert.equal(result.status,'Intraday target');
  assert.equal(result.entryMinute,575);
  assert.equal(result.exit,result.target);
+ const delivery=replayFocus(session,plan,history,benchmark,{...rules,hold:true,dp:0,slippage:0});
+ assert.ok(delivery.shares>0 && delivery.shares<result.shares);
+ assert.equal(delivery.stop,97.7);
+ assert.equal(result.stop,98.7);
  const ambiguous={...session,bars:new Map([...bars,[575,bar(101,105,98,104)]])};
  assert.equal(replayFocus(ambiguous,plan,history,benchmark,{...rules,hold:false}).status,'Stop');
  const expensive=replayFocus(session,plan,history,benchmark,{...rules,dp:150});

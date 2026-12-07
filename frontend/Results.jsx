@@ -236,10 +236,9 @@ export function PaperPositions({
             money(row.entry) +
             " · Stop " +
             money(row.stop) +
-            " · T1 " +
-            money(row.target) +
-            " · T2 " +
-            money(row.target2)}
+            (row.exitMode === "close-ema20"
+              ? " | Uncapped EMA20, close-confirmed breakeven"
+              : " | T1 " + money(row.target) + " | T2 " + money(row.target2))}
         {row.confirmed && " · Paper entry confirmed " + row.confirmedDate}
         {mark
           ? " · " + mark.source + " " + money(mark.price) + " on " + mark.date
