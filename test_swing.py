@@ -3,6 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import backtest
 import nse
@@ -62,6 +63,39 @@ class SwingDeskTests(unittest.TestCase):
         self.assertEqual(strategy.applicable_flags([future,undated],"2026-12-04",historical=True), [future])
         self.assertEqual(strategy.applicable_flags([future,undated],"2026-12-04"), [future,undated])
 
+    def test_index_report_accepts_month_first_archive_dates(self):
+        fields = "Index Name,Index Date,High Index Value,Low Index Value,Closing Index Value"
+        index = f"{fields}\nNifty 50,04-06-2023,17638.7,17502.85,17599.15\n"
+        with tempfile.TemporaryDirectory() as directory, patch(
+            "nse.parse_cash_report", return_value={"TEST": bar(100, 101, 99, 100)}
+        ):
+            day, report = nse.session_files(dt.date(2023, 4, 6), Path(directory),
+                                            fetch=lambda _: index.encode())
+        self.assertEqual(day, "2023-04-06")
+        self.assertEqual(report["index"], [17638.7, 17502.85, 17599.15])
+        self.assertEqual(report["indices"]["nifty 50"], 17599.15)
+
+    def test_retry_after_honors_server_delay(self):
+        from archive_nse import retry_delay
+        now = dt.datetime(2026,12,4,9,0,tzinfo=dt.timezone.utc)
+        self.assertEqual(retry_delay("Fri, 04 Dec 2026 09:00:15 GMT", 0, now), 15)
+        self.assertEqual(retry_delay("0", 1, now), 4)
+
+    def test_hybrid_takes_t2_for_one_share_and_after_same_day_partial(self):
+        signal = {"ticker":"TEST","industry":"Example","trigger":100,
+                  "atr":5,"stop":95,"resistance":None}
+        days = [session("2026-12-01",bar(100,101,99,100)),
+                session("2026-12-02",bar(100,113,99,112))]
+        one = backtest.simulate(days, {"2026-12-01":[signal]}, mode="hybrid", starting_cash=1200, rate=0, dp=0)
+        two = backtest.simulate(days, {"2026-12-01":[signal]}, mode="hybrid", starting_cash=2000, rate=0, dp=0)
+        self.assertEqual(one["trades"][0]["reason"], "T2")
+        self.assertAlmostEqual(one["realized_pnl"], 12.5)
+        self.assertAlmostEqual(two["realized_pnl"], 20)
+
+    def test_action_may_keep_cum_date_reference_in_ex_date_report(self):
+        self.assertTrue(nse.compatible_action_basis(100,100,51,.5))
+        self.assertFalse(nse.compatible_action_basis(100,100,100,.5))
+
     def test_single_exit_trail_arms_then_covers_costs_at_stop(self):
         signal = {"ticker":"TEST","industry":"Example","trigger":100,
                   "atr":5,"stop":95,"resistance":None}
@@ -80,6 +114,15 @@ class SwingDeskTests(unittest.TestCase):
                    dict(row, bm_symbol="OTHER", bm_purpose="Fundraising"),
                    dict(row, bm_symbol="LATE", bm_date="20-Dec-2026")]
         self.assertEqual(set(nse.board_earnings("2026-12-04",payload)), {"TEST"})
+
+    def test_surveillance_is_deduplicated_and_requires_same_session(self):
+        row = {"symbol":"TEST", "asmTime":"07-Dec-2026"}
+        report = {"longterm":{"data":[row,row]},"shortterm":{"data":[dict(row,symbol="OTHER")]}}
+        self.assertEqual(set(nse.surveillance_flags("2026-12-07","ASM",report)), {"TEST","OTHER"})
+        with self.assertRaisesRegex(ValueError, "different session"):
+            nse.surveillance_flags("2026-12-06","ASM",report)
+        gsm=[{"symbol":"TEST","gsmTime":"07-Dec-2026 08:05:03"}]
+        self.assertEqual(nse.surveillance_flags("2026-12-07","GSM",gsm)["TEST"]["type"],"GSM")
 
     def test_official_marks_use_the_current_price_basis_only(self):
         days = [session("2026-12-01", bar(100, 104, 99, 103)),

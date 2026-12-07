@@ -53,7 +53,7 @@ function ReplayCard({ mode, result, datedRoster }) {
       <div className="metrics">
         {values.map(([label, value]) => (
           <div className="metric" key={label}>
-            <strong className={typeof value === 'string' && value.includes('₹') ? 'metric-rupees' : undefined}>{value}</strong>
+            <strong className={(typeof value === 'string' && value.includes('₹')) || label === 'Avg. win / loss' ? 'metric-rupees' : undefined}>{value}</strong>
             {label}
           </div>
         ))}

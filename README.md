@@ -56,7 +56,7 @@ experiments. Use `python refresh_dev.py` for the local dev dashboard.
   by the scan cutoff. A flag cannot affect a session before that date.
 - `python refresh_dev.py --backtest-sessions 24` runs both exit variants.
   Fixed exits close at the full-position T2 or session 10, subject to stops.
-  The hybrid sells half at T1 and moves the remainder's stop to cover modeled
+  The hybrid sells half at T1, targets T2 on the remainder, and moves the remainder's stop to cover modeled
   entry costs and the flat sell charge. Its EMA signal exits at the next open.
   Single-exit trailing arms at +1.25R, uses a cost-adjusted stop and the same
   EMA exit, and closes the whole position at T2 if reached first. It times out
@@ -225,10 +225,12 @@ the new scan snapshot into the inlined React build. Existing browser
 paper-account storage keys and backup formats carry forward. The offline
 file supports CSV import, while live bar downloads need the app server.
 
-Historical replay includes a frozen research comparison for the December 2026
-windows. The 150-session view isolates the regime and industry filters. The
-20-session view compares baseline with the full Stage-2 rules. The daily
-snapshot refresh updates the active replay cards independently of this evidence.
+Historical replay includes frozen research comparisons through December 4, 2026.
+The 1,000-session and July 2023 to July 2024 windows compare baseline and strict
+Stage-2. The 600-session view also includes Stage-2 with half
+risk in Choppy and no hard industry floor. Use the 150-session view for more
+detailed tests of the regime and industry filters. The daily snapshot refresh
+updates the active replay cards independently of these comparisons.
 
 ### Intraday and NSE event sources
 
@@ -243,8 +245,8 @@ Dhan mode returns its own errors and never substitutes Yahoo.
 The scheduled current-session scan uses `--nse-earnings` to check official
 board announcements for results within ten calendar days and cash bhavcopy
 series BE/BZ for trade-for-trade. The official board feed is current only.
-Historical replay still needs dated event sources, and ASM/GSM need the
-separate verified surveillance feed.
+Historical replay still needs dated event sources. Scheduled scans check
+the official same-session NSE ASM and GSM reports.
 
 ### ICICI Direct Breeze candles
 
@@ -256,3 +258,26 @@ instrument list. The adapter uses the authenticated historical candle
 endpoint and divides longer relative-volume windows into requests below
 the documented candle limit. It exposes the selected provider in the
 response header. Confirm the account's data terms before enabling it.
+
+
+For a local broker connection, put the selected provider and its server-only
+credentials in `.env.local` in the project directory. Restart Vite and use its
+loopback URL. If running a separate private deployment, use its server-side
+environment settings and protect access before enabling broker data.
+
+For archive recovery, `archive_nse.py` uses one paced request stream and honors
+transient rate limits. An access refusal stops retrieval and preserves the cache.
+Use a verified session calendar to distinguish missing sessions from holidays.
+The factor utility reads NSE corporate-action announcements and checks their
+price basis against cached cash bhavcopies. It reports unresolved cases for
+review. Supply its output with `--corporate-actions` after inspecting it.
+
+```powershell
+python nse_actions.py 2021-01-01 2026-12-04 --history-dir cache/nse --output actions.local.csv
+python research.py --history-dir cache/nse --window 2026-12-04:20 --variant v2-soft-sector --variant v2-sector-minus-2
+```
+
+The hosted refresh can publish EOD prices and cash-series flags if the board
+meeting endpoint is unavailable. The snapshot labels earnings coverage as
+unavailable in that case. ASM/GSM are checked independently and unavailable
+coverage is displayed by report. Current memberships are excluded from past signals.

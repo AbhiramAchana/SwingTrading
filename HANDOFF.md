@@ -95,3 +95,29 @@ controller retains input wiring, hash navigation, storage and asynchronous
 market-data orchestration. Vercel builds the UI with Vite, while the scheduled
 Python scan updates public/snapshot.json. An inlined React build supports
 standalone Python HTML exports. The browser storage keys are unchanged.
+
+## December 7 data and replay audit
+
+The local NSE cache contains 1,469 reports from 2021-01-01 to 2026-12-04.
+The archive accepts both published index date formats. An exact audit
+against an independent exchange calendar is still pending. The ignored
+`dev-preview/actions-full.local.csv` contains 476 exchange-verified
+split and bonus factors. The action report left 61 rows for manual review.
+
+Current NSE earnings, ASM and GSM sources report independent coverage.
+The current cash bhavcopy supplies BE/BZ surveillance. These sources are
+excluded from historical signals. The scheduled earnings failure path was
+checked with a simulated HTTP 403. Hosted feature verification depends on
+pushing the branch and running the updated workflow on GitHub.
+
+Fixed-exit replay results with fees and slippage:
+
+- 1000 sessions, 2022-11-24 to 2026-12-04: baseline -10.67%, v2 -10.51%, Nifty 50 +40.68%.
+- 600 sessions, 2024-07-05 to 2026-12-04: baseline -19.88%, v2 -13.30%, v2-soft -17.63%, Nifty 50 +5.75%.
+- 250 sessions, 2025-12-02 to 2026-12-04: baseline -3.49%, v2 +0.29%, v2-soft -3.28%, Nifty 50 -1.82%.
+- 250 sessions, 2023-07-04 to 2024-07-04: baseline +9.80%, v2 +4.49%, Nifty 50 +25.77%.
+
+The research uses a current roster and has survivorship bias. Historical
+rosters and events require verified dated inputs. Keep baseline active.
+Live ICICI Direct Breeze candles still need a private authorized session
+and verified stock codes. Cross-device synchronization remains deferred.

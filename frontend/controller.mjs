@@ -74,8 +74,9 @@ export function mountDesk(root, data, present) {
     const breached = Object.entries(sectors).filter(([,count])=>count>2).map(([name])=>name);
     const marked=positions.filter(row=>row.confirmed && Number.isFinite(row.mark));
     const openNet=marked.reduce((sum,row)=>sum+row.shares*(row.mark-row.entry-(row.mark+row.entry)*row.rate/2)-row.dp,0);
-    el('book-marks').textContent=marked.length+' of '+positions.filter(row=>row.confirmed).length+
-      ' open paper positions marked'+(marked.length?' · Estimated unrealized net '+money(openNet):'');
+    const confirmedCount=positions.filter(row=>row.confirmed).length;
+    el('book-marks').textContent=marked.length+' of '+confirmedCount+
+      ' open paper '+(confirmedCount===1?'position':'positions')+' marked'+(marked.length?' · Estimated unrealized net '+money(openNet):'');
     el('heat').textContent=positions.length+(positions.length===1?' tracked simulation · ':' tracked simulations · ')+money(total)+' total modeled stop risk'+(capital>0?' ('+pct(total/capital)+' of account)':'')+(total>capital*.03 || breached.length || positions.length>6?' · Heat limit exceeded':'')+(breached.length?' · Concentration: '+breached.join(', '):'');
     el('reset-paper-account').disabled=!positions.length&&!journal.length;
     const book=el('paper-book');
@@ -147,7 +148,7 @@ export function mountDesk(root, data, present) {
     else if (account.scale===0) reason = 'The paper-account drawdown limit pauses new entries.';
     else if (scale===0) reason = 'The experimental regime gate blocks new risk.';
     const mode=el('exit-mode').value;
-    el('exit-detail').textContent = mode==='fixed' ? 'Fixed exit: close the full position at T2, invalidation, or session 10. T1 is a checkpoint.' : 'Hybrid exit: partial at T1, then trail the remainder using a daily close below the 10-day EMA, with a session-20 cap.';
+    el('exit-detail').textContent = mode==='fixed' ? 'Fixed exit: close the full position at T2, invalidation, or session 10. T1 is a checkpoint.' : 'Hybrid exit: partial at T1, then exit the remainder at T2, a stop, a next-open EMA trail, or session 20.';
     el('track').disabled=true;
     el('track').textContent='Track simulated position';
     el('untrack').disabled=!tracked[r.ticker]||Boolean(tracked[r.ticker].confirmed);
@@ -210,7 +211,15 @@ export function mountDesk(root, data, present) {
     if (r.industry) el('levels').textContent += ' Industry '+r.industry+
       (r.sector_rs==null?'.':' · 20-session industry proxy return '+num(100*r.sector_rs)+' percentage points vs Nifty 50.');
     el('fill').value=num(r.entry);
-    el('flags').textContent = r.flags.length ? r.flags.map(flag=>flag.type+' '+flag.date+' ('+flag.source+')').join(' · ') : data.flags_loaded?'No matching event in the supplied file. Check coverage.':data.nse_earnings_loaded?'NSE earnings and cash-series checks loaded. ASM and GSM coverage unavailable.':'Event and surveillance coverage unavailable.';
+    const coverage=[
+      ['Earnings',data.nse_earnings_loaded],
+      ['Trade-for-trade',data.nse_t2t_loaded],
+      ...['ASM','GSM'].map(kind=>[kind,data.nse_surveillance_loaded?.includes(kind)])
+    ];
+    const sources=coverage.map(([name,loaded])=>name+' '+(loaded?'checked':'unavailable')).join(' · ');
+    el('flags').textContent=(r.flags.length?r.flags.map(flag=>flag.type+' '+flag.date+' ('+flag.source+')').join(' · ')+' · ':'')+
+      (data.flags_loaded?'Verified file checked · ':'')+sources;
+
     size();
     selectView('plan');
   }
@@ -221,7 +230,7 @@ export function mountDesk(root, data, present) {
     el('market-summary').textContent = m ? m.regime+' · NSE breadth '+m.coverage+' / '+data.universe+' · Above EMA20 '+pct(m.breadth20)+' · Above EMA50 '+pct(m.breadth50)+' · Net 20-day highs/lows '+pct(m.net_high_low) : 'Official index and breadth context unavailable.';
     el('market-detail').textContent = m ? 'Nifty 50 '+num(m.nifty)+' (EMA20 '+num(m.nifty20)+', EMA50 '+num(m.nifty50)+') · Midcap 150 '+num(m.midcap)+' (EMA20 '+num(m.midcap20)+', EMA50 '+num(m.midcap50)+') · India VIX '+num(m.vix) : '';
     el('rules-summary').textContent='Active model: '+data.rules+' · Regime sizing '+(data.risk_off_only?'Risk-off and unknown entries blocked':data.regime_gate?'enabled':'research only')+' · '+(data.adjustments_loaded?'Supplied corporate-action factors applied where available.':'Price-basis breaks excluded pending adjustment review.');
-    present('exclusions',{entries:Object.entries(data.exclusions)});
+    present('exclusions',{entries:Object.entries(data.exclusions),flags:data.screening_flags});
     const partial = c.screened !== data.universe;
     el('source').textContent = [partial ? 'Partial coverage' : 'Full coverage', 'Session ' + data.session, 'Universe: ' + data.constituents, 'Prices: ' + data.price_source, 'Minimum turnover ₹' + data.min_turnover + ' crore'].join(' · ');
     if (data.session !== data.expected_date) {
