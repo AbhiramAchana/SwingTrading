@@ -30,6 +30,7 @@ export function ResearchComparison() {
         </label>
       </div>
       <p>Nifty 50 price return {percent(window.benchmark_return)} · {window.dated_roster?'Dated constituent rosters':'Single current roster · Survivorship bias applies'}</p>
+      <p>These runs do not apply historical earnings and surveillance blackouts.</p>
       <div className="scroller card-table">
         <table aria-label="Matched research replay results">
           <thead><tr><th>Entry rules</th><th>Closed trades</th><th>Return</th><th>Expectancy</th><th>Profit factor</th><th>Max drawdown</th></tr></thead>

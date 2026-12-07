@@ -225,10 +225,12 @@ the new scan snapshot into the inlined React build. Existing browser
 paper-account storage keys and backup formats carry forward. The offline
 file supports CSV import, while live bar downloads need the app server.
 
-Historical replay includes a frozen research comparison for the December 2026
-windows. The 150-session view isolates the regime and industry filters. The
-20-session view compares baseline with the full Stage-2 rules. The daily
-snapshot refresh updates the active replay cards independently of this evidence.
+Historical replay includes frozen research comparisons through December 4, 2026.
+The 1,000-session and July 2023 to July 2024 windows compare baseline and strict
+Stage-2. The 600-session view also includes Stage-2 with half
+risk in Choppy and no hard industry floor. Use the 150-session view for more
+detailed tests of the regime and industry filters. The daily snapshot refresh
+updates the active replay cards independently of these comparisons.
 
 ### Intraday and NSE event sources
 

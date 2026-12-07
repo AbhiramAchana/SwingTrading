@@ -1,6 +1,70 @@
 [
   {
     "dates": [
+      "2022-11-24",
+      "2026-12-04"
+    ],
+    "sessions": 1000,
+    "dated_roster": false,
+    "benchmark_return": 0.4068291614775077,
+    "adjusted": true,
+    "variants": [
+      {
+        "name": "baseline",
+        "exits": {
+          "fixed": {
+            "closed_trades": 699,
+            "strategy_return": -0.10667550000000003,
+            "expectancy_r": -0.034803569025819235,
+            "profit_factor": 0.9206549098469621,
+            "max_drawdown": 0.19302343416425893
+          },
+          "hybrid": {
+            "closed_trades": 458,
+            "strategy_return": -0.18319640000000004,
+            "expectancy_r": -0.09703759478534262,
+            "profit_factor": 0.8156072745013457,
+            "max_drawdown": 0.2176792627852645
+          },
+          "single-trail": {
+            "closed_trades": 650,
+            "strategy_return": -0.14547639999999995,
+            "expectancy_r": -0.04976233390669893,
+            "profit_factor": 0.8696943722396373,
+            "max_drawdown": 0.20774105956534383
+          }
+        }
+      },
+      {
+        "name": "v2",
+        "exits": {
+          "fixed": {
+            "closed_trades": 341,
+            "strategy_return": -0.10510929999999996,
+            "expectancy_r": -0.056973310934747445,
+            "profit_factor": 0.8674215289898801,
+            "max_drawdown": 0.20016544515764534
+          },
+          "hybrid": {
+            "closed_trades": 293,
+            "strategy_return": -0.08933669999999994,
+            "expectancy_r": -0.054972691765636364,
+            "profit_factor": 0.8809311932915264,
+            "max_drawdown": 0.19275148328403802
+          },
+          "single-trail": {
+            "closed_trades": 337,
+            "strategy_return": -0.15702589999999994,
+            "expectancy_r": -0.10157439882607314,
+            "profit_factor": 0.7789936715864659,
+            "max_drawdown": 0.2191031993245246
+          }
+        }
+      }
+    ]
+  },
+  {
+    "dates": [
       "2024-07-05",
       "2026-12-04"
     ],
@@ -546,6 +610,70 @@
             "expectancy_r": -0.999999999999998,
             "profit_factor": 0.0,
             "max_drawdown": 0.004891489835723184
+          }
+        }
+      }
+    ]
+  },
+  {
+    "dates": [
+      "2023-07-04",
+      "2024-07-04"
+    ],
+    "sessions": 250,
+    "dated_roster": false,
+    "benchmark_return": 0.25770925680099177,
+    "adjusted": true,
+    "variants": [
+      {
+        "name": "baseline",
+        "exits": {
+          "fixed": {
+            "closed_trades": 177,
+            "strategy_return": 0.09796840000000007,
+            "expectancy_r": 0.11203439303142425,
+            "profit_factor": 1.2866571688523893,
+            "max_drawdown": 0.06020864631700018
+          },
+          "hybrid": {
+            "closed_trades": 115,
+            "strategy_return": 0.02169869999999996,
+            "expectancy_r": 0.031163399618065975,
+            "profit_factor": 1.0793875360273695,
+            "max_drawdown": 0.05475259607056815
+          },
+          "single-trail": {
+            "closed_trades": 165,
+            "strategy_return": 0.10855970000000004,
+            "expectancy_r": 0.12646339740789497,
+            "profit_factor": 1.3874638007040694,
+            "max_drawdown": 0.0798126013802738
+          }
+        }
+      },
+      {
+        "name": "v2",
+        "exits": {
+          "fixed": {
+            "closed_trades": 135,
+            "strategy_return": 0.044858000000000064,
+            "expectancy_r": 0.08814270529028188,
+            "profit_factor": 1.1544666639788648,
+            "max_drawdown": 0.04821726448262509
+          },
+          "hybrid": {
+            "closed_trades": 108,
+            "strategy_return": 0.039255099999999876,
+            "expectancy_r": 0.08091900611765197,
+            "profit_factor": 1.1247118134588125,
+            "max_drawdown": 0.04571536077197824
+          },
+          "single-trail": {
+            "closed_trades": 131,
+            "strategy_return": -0.006718300000000066,
+            "expectancy_r": 0.006978987490641456,
+            "profit_factor": 0.9802149556865122,
+            "max_drawdown": 0.0643691062367655
           }
         }
       }

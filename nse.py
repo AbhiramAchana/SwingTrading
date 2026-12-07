@@ -215,6 +215,8 @@ def board_earnings(session, payload=None):
     cutoff = dt.date.fromisoformat(session)
     flags = {}
     for row in payload:
+        if not isinstance(row, dict) or not isinstance(row.get("bm_symbol"), str) or not row["bm_symbol"]:
+            raise ValueError("Unexpected NSE board meeting row")
         exchange_text = " ".join((row.get("bm_purpose") or "", row.get("bm_desc") or ""))
         if not re.search(r"\b(?:financial|quarterly|audited|unaudited)\s+(?:financial\s+)?results?\b", exchange_text, re.I):
             continue
@@ -223,7 +225,7 @@ def board_earnings(session, payload=None):
         symbol = row["bm_symbol"]
         if published <= cutoff and 0 <= (event-cutoff).days <= 10:
             flags.setdefault(symbol, {})[event] = {"type":"earnings","date":event.isoformat(),
-                "known_on":session,"source":"NSE board meetings"}
+                "known_on":published.isoformat(),"source":"NSE board meetings"}
     return {symbol:list(rows.values()) for symbol,rows in flags.items()}
 
 
