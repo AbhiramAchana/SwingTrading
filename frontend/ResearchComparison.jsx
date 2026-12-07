@@ -3,9 +3,13 @@ import {TradeBreakdown} from './Results.jsx';
 import windows from './research-comparison.json';
 
 const modes = {
+  'close-ema20':'Uncapped EMA20, close-confirmed breakeven',
+  'close-ema20-higher-risk':'Uncapped EMA20, 0.75% risk and 5% portfolio heat',
   fixed:'Fixed exit', hybrid:'Hybrid exit', 'single-trail':'Single-exit EMA trail', 'uncapped-trail':'Uncapped EMA trail',
 };
 const labels = {
+  'wide-risk-on-contraction':'Wider stops, Risk-on contractions',
+  'wide-half-choppy-contraction':'Wider stops, contractions with half risk in Choppy',
   'baseline-risk-on-contraction':'Baseline pullbacks and tight consolidations, Risk-on only',
   'baseline-half-choppy-contraction':'Baseline pullbacks and tight consolidations, half risk in Choppy',
   'v2-risk-on-contraction':'Stage-2 pullbacks and tight consolidations, Risk-on only',

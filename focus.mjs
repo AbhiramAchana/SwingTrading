@@ -55,14 +55,17 @@ function sameSlotRvol(session, minute, history) {
 function replayFocus(session,plan,history,benchmark,settings) {
   const result={symbol:plan.ticker,date:session?.date,status:'Waiting for next session'};
   if(!session) return result;
+  if(plan.flags?.length) return {...result,status:'Skipped: known event or surveillance flag'};
   const mode=settings.hold?'delivery':'mis';
   const opening=[555,560,565].map(minute=>session.bars.get(minute));
   if(opening.some(bar=>!bar)) return {...result,status:'Opening range incomplete'};
-  const trigger=Math.max(plan.trigger,...opening.map(bar=>bar.high));
+  const rangeHigh=Math.max(plan.trigger,...opening.map(bar=>bar.high));
   const maxChase=plan.max_chase;
   const rangeLow=Math.min(...opening.map(bar=>bar.low));
-  Object.assign(result,{trigger,maxChase,status:'Waiting for confirmation'});
-  if(trigger>maxChase) return {...result,status:'Too extended · range exceeds max chase'};
+  const pullback=rangeHigh>maxChase;
+  const trigger=pullback?plan.trigger:rangeHigh;
+  Object.assign(result,{trigger,maxChase,entrySetup:pullback?'VWAP pullback':'Opening-range breakout',
+    status:pullback?'Too extended: watching for a VWAP pullback':'Waiting for confirmation'});
   let confirmed,fill;
   const latest=Math.max(...session.bars.keys());
   for(let minute=570;minute<=Math.min(latest,920);minute+=5){
@@ -70,7 +73,7 @@ function replayFocus(session,plan,history,benchmark,settings) {
     if(!bar) return {...result,status:'Incomplete five-minute data'};
     if(confirmed && fill==null){
       fill=bar.open;
-      const stop=Math.min(rangeLow,confirmed.low,plan.stop)-.15*plan.atr;
+      const stop=(pullback?confirmed.low:Math.min(rangeLow,confirmed.low,plan.stop))-.15*plan.atr;
       if(fill<trigger || fill>maxChase || stop<=0 || fill<=stop){
         return {...result,fill,stop,status:'Skipped · fill outside planned range'};
       }
@@ -80,19 +83,24 @@ function replayFocus(session,plan,history,benchmark,settings) {
       const sizing=focusSizing(fill,stop,settings,mode);
       Object.assign(result,sizing,{fill,stop,target,entryMinute:minute,target2:fill+2.5*unitRisk});
       if(!result.shares) return {...result,status:'Skipped · risk or cash limit'};
+      if(result.feeHeavy) return {...result,shares:0,status:'Skipped · fees exceed 10% of gross stop risk'};
       result.status='Active in supplied bars';
     }
     if(fill!=null){
       let exit, reason;
+      const priorVwap=settings.hold && minute>result.entryMinute?vwapThrough(session,minute-5):null;
       if(bar.open<=result.stop) {exit=bar.open;reason='Gap through stop';}
+      else if(settings.hold && priorVwap!=null && session.bars.get(minute-5).close<priorVwap) {exit=bar.open;reason='VWAP exit';}
       else if(minute===920){
         const previous=session.bars.get(915);
         const vwap=vwapThrough(session,915);
-        if(settings.hold && vwap!=null && previous.close>plan.trigger && previous.close>vwap){
-          return {...result,status:'Carry qualified · daily follow-up pending',markedPrice:bar.open};
+        if(settings.hold && ["Pullback","Tight consolidation"].includes(plan.setup) &&
+           vwap!=null && previous.close>plan.trigger && previous.close>vwap){
+          return {...result,status:'Carry qualified · daily follow-up pending',markedPrice:bar.open,carryTrail:'ema20'};
         }
         exit=bar.open;reason='15:20 exit';
       } else if(bar.low<=result.stop) {exit=result.stop;reason='Stop';}
+      else if(!settings.hold && bar.high>=result.target) {exit=result.target;reason='Intraday target';}
       if(exit!=null){
         const pnl=(exit-fill)*result.shares-cashFee(fill*result.shares,'buy',mode,settings.dp,settings.slippage)-
           cashFee(exit*result.shares,'sell',mode,settings.dp,settings.slippage);
@@ -102,7 +110,9 @@ function replayFocus(session,plan,history,benchmark,settings) {
     }
     const closeMinute=minute+5;
     if(minute>885){ result.status='Entry windows expired';continue; }
+    if(pullback && closeMinute>690){ result.status='VWAP pullback window expired';continue; }
     if(!((minute>=570 && closeMinute<=690)||(minute>=810 && closeMinute<=885)) || bar.close<=trigger) continue;
+    if(pullback && (bar.low>maxChase || bar.close<=bar.open || bar.close<=session.bars.get(minute-5).close)) continue;
     if(bar.close>maxChase){result.status='Too extended · waiting for valid close';continue;}
     const relative=sameSlotRvol(session,minute,history);
     const marketVwap=vwapThrough(benchmark,minute);
@@ -124,28 +134,30 @@ function replayFocus(session,plan,history,benchmark,settings) {
 // Later daily bars are supplied in chronological exchange-session order.
 function settleCarry(trade, dailyBars, settings) {
   if(trade.markedPrice==null || !trade.shares) return trade;
+  const uncapped=trade.carryTrail==='ema20';
+  const alpha=2/(uncapped?21:11);
   const size=trade.shares;
   const fee=(price,shares,side)=>cashFee(price*shares,side,'delivery',settings.dp,settings.slippage);
   const buyCost=trade.fill*size+fee(trade.fill,size,'buy');
   let shares=size, remainingCost=0, stop=trade.stop, partial=false;
-  let ema=null, count=0, trailNext=false;
+  let ema=null, count=0, trailNext=false, armed=false;
   for(const bar of dailyBars){
     if(bar.date<=trade.date){
-      ema=ema==null?bar.close:ema+(bar.close-ema)*2/11;
+      ema=ema==null?bar.close:ema+(bar.close-ema)*alpha;
       continue;
     }
     count+=1;
     let exit, reason, soldToday=false;
-    if(trailNext || bar.open<=stop){exit=bar.open;reason=trailNext?'EMA10 trail':'Daily gap stop';}
+    if(trailNext || bar.open<=stop){exit=bar.open;reason=trailNext?(uncapped?'EMA20 trail':'EMA10 trail'):'Daily gap stop';}
     else if(bar.low<=stop){exit=stop;reason='Daily stop';}
-    else if(!partial && shares>=2 && bar.high>=trade.target){
+    else if(!uncapped && !partial && shares>=2 && bar.high>=trade.target){
       const sold=Math.floor(shares/2);
       remainingCost+=trade.target*sold-fee(trade.target,sold,'sell');
       shares-=sold;
       partial=true; soldToday=true;
       stop=trade.fill;
     }
-    if(exit==null && count>=10){exit=bar.close;reason='Swing time exit';}
+    if(exit==null && count>=(uncapped && armed?60:10)){exit=bar.close;reason='Swing time exit';}
     if(exit!=null){
       // DP charge applies once per ISIN per day in this estimate.
       const previousSaleToday=soldToday;
@@ -153,8 +165,13 @@ function settleCarry(trade, dailyBars, settings) {
       const pnl=proceeds-buyCost;
       return {...trade,status:reason,exit,exitDate:bar.date,pnl,r:pnl/trade.stopRisk};
     }
-    ema=ema==null?bar.close:ema+(bar.close-ema)*2/11;
-    if(partial && bar.close<ema) trailNext=true;
+    ema=ema==null?bar.close:ema+(bar.close-ema)*alpha;
+    if(uncapped && !armed && bar.close>=trade.fill+1.25*(trade.fill-trade.stop)){
+      const proportionalSellFee=fee(1,1,'sell')-settings.dp;
+      stop=(buyCost+settings.dp)/(shares*(1-proportionalSellFee));
+      armed=true;
+    }
+    if((partial || armed) && bar.close<ema) trailNext=true;
   }
   return {...trade,status:'Carry open · later daily bars required'};
 }

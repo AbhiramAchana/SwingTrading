@@ -456,11 +456,13 @@ export function mountDesk(root, data, present) {
   listen(el('day-run'),'click',runIntraday);
 
   const focus = (data?.candidates || []).filter(row=>row.quality==='Plan ready' &&
-    !row.flags?.some(flag=>flag.type==='earnings')).slice(0,8);
+    !row.flags?.length).slice(0,8);
+  const focusCoverage = data?.nse_earnings_loaded && data.nse_t2t_loaded &&
+    ['ASM','GSM'].every(kind=>data.nse_surveillance_loaded?.includes(kind));
   const focusBlocked = !data?.context || !['Risk-on','Choppy'].includes(data.context.regime);
   el('focus-summary').textContent = !data ? 'Load a swing scan first.' :
     data.session+' scan · '+data.context?.regime+' · '+focus.length+' focus candidates · '+data.rules+
-    ' rules. '+(focusBlocked?'No new modeled longs for this regime.':'Uses known event flags when supplied.');
+    ' rules. '+(focusBlocked?'No new modeled longs for this regime.':focusCoverage?'NSE earnings and surveillance checked.':'Paper research with incomplete earnings or surveillance coverage.');
   el('focus-run').disabled = focusBlocked || !focus.length;
 
   async function fetchFocusBars(symbol) {

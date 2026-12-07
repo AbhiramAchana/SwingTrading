@@ -110,9 +110,14 @@ def experimental(symbol, industry, rows, benchmark, turnover, rules, sector_rs=N
         setup, trigger = "Tight consolidation", max(r[1] for r in rows[-5:])
     else:
         return "screened", None
-    stop = min(r[2] for r in rows[-3:]) - .25*atr
+    wider = rules == "leadership-wide"
+    if wider and setup == "Breakout":
+        return "screened", None
+    stop = min(r[2] for r in rows[-(5 if wider else 3):]) - .25*atr
+    if wider:
+        stop = min(stop, trigger - 1.25*atr)
     risk = trigger-stop
-    if not .75*atr <= risk <= 2*atr or stop <= 0:
+    if not .75*atr <= risk <= (3 if wider else 2)*atr or stop <= 0:
         return "screened", None
     overhead = [rows[i][1] for i in range(max(3,len(rows)-120),len(rows)-3)
                 if rows[i][1] > trigger and rows[i][1] == max(r[1] for r in rows[i-3:i+4])]
