@@ -162,7 +162,9 @@ The hosted manual refresh succeeded and the December 7 Vercel snapshot reports
 verified adjustments loaded. The public scan still uses baseline. Swing v1 is
 available in the feature branch for local research and is recorded in the
 250-session comparison. Its fixed exit returned -4.30% over 72 trades with
--0.161R expectancy. The average uses the current constituent roster and the
+-0.161R expectancy. On the matched 1,000-session run, fixed returned -13.67%
+on 379 trades (-0.131R) and hybrid returned -7.37% on 292 trades (-0.115R).
+The replay uses the current constituent roster and the
 period has already been inspected. Use a future period and dated rosters for
 prospective evaluation.
 
