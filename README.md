@@ -243,8 +243,8 @@ Dhan mode returns its own errors and never substitutes Yahoo.
 The scheduled current-session scan uses `--nse-earnings` to check official
 board announcements for results within ten calendar days and cash bhavcopy
 series BE/BZ for trade-for-trade. The official board feed is current only.
-Historical replay still needs dated event sources, and ASM/GSM need the
-separate verified surveillance feed.
+Historical replay still needs dated event sources. Scheduled scans check
+the official same-session NSE ASM and GSM reports.
 
 ### ICICI Direct Breeze candles
 
@@ -277,5 +277,5 @@ python research.py --history-dir cache/nse --window 2026-12-04:20 --variant v2-s
 
 The hosted refresh can publish EOD prices and cash-series flags if the board
 meeting endpoint is unavailable. The snapshot labels earnings coverage as
-unavailable in that case. ASM/GSM coverage still uses an independently verified
-surveillance feed.
+unavailable in that case. ASM/GSM are checked independently and unavailable
+coverage is displayed by report. Current memberships are excluded from past signals.

@@ -176,14 +176,39 @@ def stock_history(symbol, sessions, count=60, strict=False, actions=None):
 BOARD_MEETINGS = "https://www.nseindia.com/api/corporate-board-meetings?index=equities"
 
 
+def public_json(url):
+    request = urllib.request.Request(url, headers={
+        "User-Agent":"Mozilla/5.0", "Accept":"application/json",
+    })
+    with urllib.request.urlopen(request, timeout=12) as response:
+        return json.load(response)
+
+
+def surveillance_flags(session, kind, payload=None):
+    """Use a same-session official report for current ASM or GSM membership."""
+    reports = {"ASM":("reportASM","asmTime"),"GSM":("reportGSM","gsmTime")}
+    endpoint, date_field = reports[kind]
+    if payload is None:
+        payload = public_json("https://www.nseindia.com/api/"+endpoint)
+    if kind=="ASM":
+        payload = payload["longterm"]["data"] + payload["shortterm"]["data"]
+    if not isinstance(payload,list) or not payload:
+        raise ValueError(f"Unexpected or empty NSE {kind} report")
+    cutoff = dt.date.fromisoformat(session)
+    flags = {}
+    for row in payload:
+        row_date = dt.datetime.strptime(row[date_field].split()[0], "%d-%b-%Y").date()
+        symbol = row["symbol"]
+        if row_date != cutoff or not isinstance(symbol,str) or not re.fullmatch(r"[A-Z0-9&_-]{1,25}",symbol):
+            raise ValueError(f"NSE {kind} report contains a different session or an invalid symbol")
+        flags[symbol] = {"type":kind,"date":session,"known_on":session,"source":"NSE "+kind+" report"}
+    return flags
+
+
 def board_earnings(session, payload=None):
     """Return recent official result announcements known at the scan cutoff."""
     if payload is None:
-        request = urllib.request.Request(BOARD_MEETINGS, headers={
-            "User-Agent": "Mozilla/5.0", "Accept": "application/json",
-        })
-        with urllib.request.urlopen(request, timeout=12) as response:
-            payload = json.load(response)
+        payload = public_json(BOARD_MEETINGS)
     if not isinstance(payload, list) or not payload or not isinstance(payload[0], dict) or "bm_symbol" not in payload[0]:
         raise ValueError("Unexpected NSE board meeting response")
     cutoff = dt.date.fromisoformat(session)

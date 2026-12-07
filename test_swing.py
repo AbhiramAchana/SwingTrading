@@ -102,6 +102,15 @@ class SwingDeskTests(unittest.TestCase):
                    dict(row, bm_symbol="LATE", bm_date="20-Dec-2026")]
         self.assertEqual(set(nse.board_earnings("2026-12-04",payload)), {"TEST"})
 
+    def test_surveillance_is_deduplicated_and_requires_same_session(self):
+        row = {"symbol":"TEST", "asmTime":"07-Dec-2026"}
+        report = {"longterm":{"data":[row,row]},"shortterm":{"data":[dict(row,symbol="OTHER")]}}
+        self.assertEqual(set(nse.surveillance_flags("2026-12-07","ASM",report)), {"TEST","OTHER"})
+        with self.assertRaisesRegex(ValueError, "different session"):
+            nse.surveillance_flags("2026-12-06","ASM",report)
+        gsm=[{"symbol":"TEST","gsmTime":"07-Dec-2026 08:05:03"}]
+        self.assertEqual(nse.surveillance_flags("2026-12-07","GSM",gsm)["TEST"]["type"],"GSM")
+
     def test_official_marks_use_the_current_price_basis_only(self):
         days = [session("2026-12-01", bar(100, 104, 99, 103)),
                 session("2026-12-02", bar(52, 54, 51, 53, prior=51.5)),

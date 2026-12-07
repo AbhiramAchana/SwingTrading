@@ -211,7 +211,15 @@ export function mountDesk(root, data, present) {
     if (r.industry) el('levels').textContent += ' Industry '+r.industry+
       (r.sector_rs==null?'.':' · 20-session industry proxy return '+num(100*r.sector_rs)+' percentage points vs Nifty 50.');
     el('fill').value=num(r.entry);
-    el('flags').textContent = r.flags.length ? r.flags.map(flag=>flag.type+' '+flag.date+' ('+flag.source+')').join(' · ') : data.flags_loaded?'No matching event in the supplied file. Check coverage.':data.nse_earnings_loaded?'NSE earnings and cash-series checks loaded. ASM and GSM coverage unavailable.':data.nse_t2t_loaded?'Cash-series checks loaded. NSE earnings, ASM and GSM coverage unavailable.':'Event and surveillance coverage unavailable.';
+    const coverage=[
+      ['Earnings',data.nse_earnings_loaded],
+      ['Trade-for-trade',data.nse_t2t_loaded],
+      ...['ASM','GSM'].map(kind=>[kind,data.nse_surveillance_loaded?.includes(kind)])
+    ];
+    const sources=coverage.map(([name,loaded])=>name+' '+(loaded?'checked':'unavailable')).join(' · ');
+    el('flags').textContent=(r.flags.length?r.flags.map(flag=>flag.type+' '+flag.date+' ('+flag.source+')').join(' · ')+' · ':'')+
+      (data.flags_loaded?'Verified file checked · ':'')+sources;
+
     size();
     selectView('plan');
   }
