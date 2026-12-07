@@ -19,6 +19,24 @@ def session(day, price):
 
 
 class SwingDeskTests(unittest.TestCase):
+    def test_new_factors_keep_history_and_conflicts_leave_file_intact(self):
+        from nse_actions import merge_verified, write_factors
+        from strategy import corporate_actions
+
+        day = dt.date(2026, 12, 7)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "verified.csv"
+            with path.open("w", encoding="utf-8", newline="") as stream:
+                write_factors(stream, [("OLD", "2026-12-01", .5, "NSE")])
+            merge_verified(path, [("NEW", day, .25, "NSE")])
+            self.assertEqual(corporate_actions(path), {
+                ("OLD", "2026-12-01"): .5, ("NEW", "2026-12-07"): .25,
+            })
+            verified = path.read_bytes()
+            with self.assertRaisesRegex(ValueError, "Conflicting verified factors"):
+                merge_verified(path, [("NEW", day, .5, "NSE")])
+            self.assertEqual(path.read_bytes(), verified)
+
     def test_constituent_fallback_validates_official_archive(self):
         from scan import CONSTITUENTS, CONSTITUENTS_ARCHIVE, constituent_catalog
         rows = ["Company Name,Industry,Symbol"] + [f"Company {i},Sector,S{i}" for i in range(500)]

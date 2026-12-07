@@ -33,7 +33,6 @@ jobs:
         id: scan
         env:
           NSE_VERIFIED_EVENT_CSV_URL: ${{ secrets.NSE_VERIFIED_EVENT_CSV_URL }}
-          NSE_VERIFIED_ACTION_CSV_URL: ${{ secrets.NSE_VERIFIED_ACTION_CSV_URL }}
         shell: bash
         run: |
           session=$(TZ=Asia/Kolkata date +%F)
@@ -63,25 +62,15 @@ jobs:
           fi
           if grep -qx 'available=true' "$GITHUB_OUTPUT"; then
             inputs=()
-            actions_csv=data/verified-nse-actions.csv
-            if [[ -n "$NSE_VERIFIED_EVENT_CSV_URL" || -n "$NSE_VERIFIED_ACTION_CSV_URL" ]]; then
+            if [[ -n "$NSE_VERIFIED_EVENT_CSV_URL" ]]; then
               feed_dir=$(mktemp -d)
-              trap 'rm -f "$feed_dir/events.csv" "$feed_dir/actions.csv"; rmdir "$feed_dir"' EXIT
-              if [[ -n "$NSE_VERIFIED_EVENT_CSV_URL" ]]; then
-                curl --fail --silent --proto '=https' --max-time 30 --max-filesize 5000000 \
-                  --output "$feed_dir/events.csv" -- "$NSE_VERIFIED_EVENT_CSV_URL" ||
-                  { echo 'Configured event feed could not be downloaded.'; exit 1; }
-                inputs+=(--risk-flags "$feed_dir/events.csv" --block-flagged)
-              fi
-              if [[ -n "$NSE_VERIFIED_ACTION_CSV_URL" ]]; then
-                curl --fail --silent --proto '=https' --max-time 30 --max-filesize 5000000 \
-                  --output "$feed_dir/actions.csv" -- "$NSE_VERIFIED_ACTION_CSV_URL" ||
-                  { echo 'Configured corporate-action feed could not be downloaded.'; exit 1; }
-                actions_csv="$feed_dir/actions.csv"
-              fi
+              trap 'rm -f "$feed_dir/events.csv"; rmdir "$feed_dir"' EXIT
+              curl --fail --silent --proto '=https' --max-time 30 --max-filesize 5000000 \
+                --output "$feed_dir/events.csv" -- "$NSE_VERIFIED_EVENT_CSV_URL" ||
+                { echo 'Configured event feed could not be downloaded.'; exit 1; }
+              inputs+=(--risk-flags "$feed_dir/events.csv" --block-flagged)
             fi
-            inputs+=(--corporate-actions "$actions_csv")
-            python scan.py --no-browser --json-only --result-json public/snapshot.json --require-session "$session" --nse-earnings --nse-surveillance --backtest-sessions 24 --allow-replay-failure "${inputs[@]}"
+            python scan.py --no-browser --json-only --result-json public/snapshot.json --require-session "$session" --nse-earnings --nse-surveillance --backtest-sessions 24 --allow-replay-failure --allow-missing-actions --corporate-actions data/verified-nse-actions.csv "${inputs[@]}"
             echo "Validated NSE session $session." >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Push updated dashboard
@@ -98,6 +87,7 @@ jobs:
           git add -- public/snapshot.json
           git diff --cached --check
           git commit -m "Refresh NSE swing dashboard"
+          git pull --rebase origin main
           git push origin HEAD:main
           echo 'published=true' >> "$GITHUB_OUTPUT"
       - name: Trigger linked Vercel project

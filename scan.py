@@ -214,7 +214,13 @@ def scan(args):
     undated_flags = sum(not flag.get("known_on") for rows in flags.values() for flag in rows)
     if args.backtest_sessions and args.block_flagged and undated_flags:
         raise ValueError("Every risk flag needs known_on for a replay with event blocking")
-    adjustments = strategy.corporate_actions(args.corporate_actions)
+    try:
+        adjustments = strategy.corporate_actions(args.corporate_actions)
+    except (OSError, ValueError, TypeError, KeyError, csv.Error) as error:
+        if not args.allow_missing_actions:
+            raise
+        print(f"Corporate-action factors unavailable: {error}. Continuing with price-basis checks.", flush=True)
+        adjustments = {}
     strict = args.rules in ("tight","leadership","leadership-wide")
     history_size = 252 if args.rules in ("leadership","leadership-wide","leader-baseline") else 60
     amount = args.min_turnover * 10_000_000
@@ -349,7 +355,8 @@ def scan(args):
         "min_turnover": args.min_turnover, "candidates": candidates,
         "exclusions": exclusions, "screening_flags": screening_flags, "context": context, "rules": args.rules,
         "flags_loaded": bool(args.risk_flags), "nse_earnings_loaded": earnings_loaded, "nse_t2t_loaded": args.nse_earnings, "nse_surveillance_loaded": sorted(surveillance), "backtest": experiments, "replay_error": replay_error,
-        "regime_gate": args.regime_gate or args.risk_off_only, "risk_off_only": args.risk_off_only, "adjustments_loaded": bool(args.corporate_actions),
+        "regime_gate": args.regime_gate or args.risk_off_only, "risk_off_only": args.risk_off_only, "adjustments_loaded": bool(adjustments),
+        "adjustments_latest_ex_date": max((day for _,day in adjustments if day <= session), default=None),
         "constituents": "Dated constituent archive" if args.roster_dir else "User-supplied CSV" if args.constituents else "Nifty Indices",
         "point_in_time_roster": bool(args.roster_dir),
         "ticker_catalog": [[symbol, stock["name"]] for symbol, stock in catalog_on(session).items()],
@@ -393,6 +400,7 @@ def main():
     parser.add_argument("--nse-surveillance", action="store_true", help="Screen against same-session NSE ASM and GSM reports")
     parser.add_argument("--nse-earnings", action="store_true", help="Screen the current NSE session for known results and BE/BZ trade-for-trade")
     parser.add_argument("--block-flagged", action="store_true")
+    parser.add_argument("--allow-missing-actions", action="store_true", help="Continue with price-basis checks if the adjustment file fails validation")
     parser.add_argument("--corporate-actions", type=pathlib.Path, help="Verified split and bonus factors CSV")
     parser.add_argument("--require-session", help="Keep prior report if latest session differs (YYYY-MM-DD)")
     parser.add_argument("--session-calendar", type=pathlib.Path, help="Verified session CSV for exact offline archive checks")

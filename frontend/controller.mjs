@@ -252,7 +252,9 @@ export function mountDesk(root, data, present) {
     if (waiting) source.append(' | Today’s final scan has not been published. The shortlist is from the displayed session.');
     else if (data.session !== data.expected_date) source.append(' | Check the data date before using a plan.');
     el('scan-coverage').textContent = c.screened + ' / ' + data.universe + ' screened | ' + data.price_source +
-      ' | Minimum turnover ' + data.min_turnover + ' crore';
+      ' | Minimum turnover ' + data.min_turnover + ' crore | ' +
+      (data.adjustments_latest_ex_date ? 'Latest verified split/bonus ex-date ' + data.adjustments_latest_ex_date :
+        data.adjustments_loaded ? 'Verified factors loaded' : 'Verified factors unavailable');
     const metrics = [['Screened', c.screened + ' / ' + data.universe], ['Candidates', data.candidates.length], ['Stale or missing', c.stale + c.unavailable + c['no NSE bar']], ['Short history', c['short history']], ['Price-basis review', c['price-basis review']], ['Unattempted', data.universe - data.attempted]];
     present('metrics',{metrics});
     const query = tickerQuery(el('search').value);

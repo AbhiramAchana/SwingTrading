@@ -5,6 +5,7 @@ import csv
 import datetime as dt
 import json
 import nse
+from strategy import corporate_actions
 import re
 import urllib.parse
 import urllib.request
@@ -75,23 +76,66 @@ def verified_factors(actions, directory, start, end):
     return verified, unverified
 
 
+def write_factors(stream, rows):
+    writer = csv.writer(stream, lineterminator="\n")
+    writer.writerow(("symbol", "ex_date", "price_factor", "source"))
+    writer.writerows(rows)
+
+
+def merge_verified(path, verified):
+    import math
+    import tempfile
+
+    existing = corporate_actions(path)
+    new_rows = []
+    for symbol, day, factor, source in verified:
+        key = (symbol, day.isoformat())
+        if key in existing:
+            if not math.isclose(existing[key], factor):
+                raise ValueError(f"Conflicting verified factors for {symbol} on {day}")
+            continue
+        existing[key] = factor
+        new_rows.append((*key, factor, source))
+    if not new_rows:
+        return
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        rows = [(row["symbol"], row["ex_date"], row["price_factor"], row["source"])
+                for row in csv.DictReader(stream)]
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="",
+                                     dir=path.parent, delete=False) as stream:
+        temporary = Path(stream.name)
+        try:
+            write_factors(stream, sorted(rows + new_rows))
+        except BaseException:
+            stream.close()
+            temporary.unlink(missing_ok=True)
+            raise
+    try:
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("start",type=dt.date.fromisoformat)
     parser.add_argument("end",type=dt.date.fromisoformat)
     parser.add_argument("--history-dir",type=Path,required=True)
     parser.add_argument("--output",type=Path,required=True)
+    parser.add_argument("--merge-existing", action="store_true",
+                        help="Keep verified history and append new nonconflicting factors")
     args=parser.parse_args()
     if args.start>args.end:
         parser.error("Start must precede end")
     verified, unverified=verified_factors(fetch_actions(args.start,args.end),args.history_dir,args.start,args.end)
-    if not verified:
+    if args.merge_existing:
+        merge_verified(args.output, verified)
+    elif not verified:
         parser.exit(1,"No factors verified. Existing output was kept.\n")
-    with args.output.open("x",encoding="utf-8",newline="") as stream:
-        writer=csv.writer(stream)
-        writer.writerow(("symbol","ex_date","price_factor","source"))
-        writer.writerows(verified)
-    print(f"Wrote {len(verified)} verified factors; {len(unverified)} supported announcements required review.")
+    else:
+        with args.output.open("x", encoding="utf-8", newline="") as stream:
+            write_factors(stream, verified)
+    print(f"Checked {len(verified)} verified factors; {len(unverified)} supported announcements required review.")
     for symbol,day in unverified:
         print(f"Review: {symbol} {day}")
 
