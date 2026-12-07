@@ -294,8 +294,26 @@ def scan(args):
                 if r and r["quality"] == "Plan ready" and r["risk_scale"] > 0),
                 key=lambda r:(r["score"],r["ticker"]),reverse=True)
         try:
-            experiments = {mode:backtest.simulate(sessions[start-1:],signals,mode,
-                args.backtest_capital,args.round_trip_cost/100,args.dp_fee,adjustments) for mode in ("fixed","hybrid","single-trail")}
+            def simulate(mode, selected_signals):
+                return backtest.simulate(sessions[start-1:], selected_signals, mode,
+                    args.backtest_capital, args.round_trip_cost/100, args.dp_fee, adjustments)
+
+            modes = ("fixed", "hybrid", "single-trail")
+            if args.replay_diagnostics:
+                modes += ("uncapped-trail",)
+            experiments = {mode: simulate(mode, signals) for mode in modes}
+            if args.replay_diagnostics:
+                for name, choppy_risk in (("risk-on-contraction", 0), ("half-choppy-contraction", .5)):
+                    contraction = {
+                        day: [dict(row, risk_scale=(choppy_risk if row["regime"] == "Choppy" else 1),
+                                   slots=(3 if row["regime"] == "Choppy" else 6))
+                              for row in entries
+                              if row["setup"] in ("Pullback", "Tight consolidation")
+                              and (row["regime"] == "Risk-on" or (choppy_risk and row["regime"] == "Choppy"))]
+                        for day, entries in signals.items()
+                    }
+                    for mode in ("fixed", "uncapped-trail"):
+                        experiments[f"{name}/{mode}"] = simulate(mode, contraction)
         except ValueError as error:
             if not args.allow_replay_failure:
                 raise
@@ -358,6 +376,7 @@ def main():
     parser.add_argument("--history-dir", type=pathlib.Path, help="Read a complete normalized NSE archive without downloading")
     parser.add_argument("--backtest-end", type=dt.date.fromisoformat, help="Replay cutoff, YYYY-MM-DD")
     parser.add_argument("--allow-replay-failure", action="store_true", help="Publish the screen if the optional replay has a data error")
+    parser.add_argument("--replay-diagnostics", action="store_true", help="Add uncapped EMA and contraction-only comparisons")
     parser.add_argument("--backtest-sessions", type=int, default=0)
     parser.add_argument("--backtest-capital", type=float, default=100000)
     parser.add_argument("--round-trip-cost", type=float, default=.35, help="Percent including slippage")

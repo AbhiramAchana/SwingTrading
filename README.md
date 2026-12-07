@@ -232,6 +232,17 @@ risk in Choppy and no hard industry floor. Use the 150-session view for more
 detailed tests of the regime and industry filters. The daily snapshot refresh
 updates the active replay cards independently of these comparisons.
 
+Replay diagnostics attribute closed trades to their entry setup and final exit
+reason. The P&L of a partial exit is included in the closed trade's total. Open
+positions are excluded from these breakdowns. Add `--replay-diagnostics` to
+`scan.py` when running a backtest, or use `research.py` to include the additional
+scenarios automatically. The uncapped mode arms a fee-adjusted breakeven stop at
++1.25R, exits at the next open after a close below the 10-day EMA, and caps the
+hold at 40 sessions after arming, measured from entry. Unarmed positions retain
+the 10-session time stop. The contraction scenarios restrict entries to
+pullbacks and tight consolidations, then compare Risk-on only with half risk in
+Choppy. These experiments leave the daily scan's active rules unchanged.
+
 ### Intraday and NSE event sources
 
 The optional DhanHQ candle adapter is selected on the server with

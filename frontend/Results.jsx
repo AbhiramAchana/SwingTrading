@@ -345,3 +345,24 @@ export function JournalRows({ rows, onSettle }) {
     </li>
   ));
 }
+
+export function TradeBreakdown({ stats, title }) {
+  const entries = Object.entries(stats ?? {});
+  if (!entries.length) return null;
+  return (
+    <div className="scroller card-table">
+      <table aria-label={title}>
+        <caption>{title}</caption>
+        <thead><tr><th>Group</th><th>Trades</th><th>Expectancy</th><th>Net P&amp;L</th></tr></thead>
+        <tbody>{entries.map(([name, row]) => (
+          <tr key={name}>
+            <td data-label="Group">{name}</td>
+            <td data-label="Trades">{row.trades}</td>
+            <td data-label="Expectancy">{row.expectancy_r.toFixed(3)}R</td>
+            <td data-label="Net P&L">{money(row.pnl)}</td>
+          </tr>
+        ))}</tbody>
+      </table>
+    </div>
+  );
+}

@@ -1,3 +1,4 @@
+import { TradeBreakdown } from './Results.jsx';
 import {ResearchComparison} from './ResearchComparison.jsx';
 import { money } from './format.mjs';
 const formats = {
@@ -11,6 +12,7 @@ const titles = {
   fixed: "Fixed exit",
   hybrid: "Hybrid exit",
   "single-trail": "Single-exit EMA trail",
+  "uncapped-trail": "Uncapped EMA trail",
 };
 
 function ReplayCard({ mode, result, datedRoster }) {
@@ -59,6 +61,8 @@ function ReplayCard({ mode, result, datedRoster }) {
         ))}
       </div>
       {regimes.length > 0 && <p>{regimes.join(" · ")}</p>}
+      <TradeBreakdown stats={result.by_setup} title="Closed trades by setup" />
+      <TradeBreakdown stats={result.by_reason} title="Closed trades by final exit reason" />
       {result.benchmark_start && (
         <p>
           Returns use the {result.benchmark_start} close as the starting point.

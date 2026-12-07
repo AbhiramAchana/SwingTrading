@@ -96,6 +96,27 @@ class SwingDeskTests(unittest.TestCase):
         self.assertTrue(nse.compatible_action_basis(100,100,51,.5))
         self.assertFalse(nse.compatible_action_basis(100,100,100,.5))
 
+    def test_uncapped_trail_runs_past_t2_and_keeps_attribution(self):
+        signal = {"ticker":"TEST","industry":"Example","trigger":100,"atr":5,
+                  "stop":95,"resistance":None,"setup":"Pullback","regime":"Risk-on"}
+        days = [session("2026-01-01", bar(100,101,99,100))]
+        previous = 100
+        for offset in range(1, 13):
+            close = 112 + offset
+            days.append(session((dt.date(2026,1,1)+dt.timedelta(days=offset)).isoformat(),
+                                bar(previous,close+1,previous-1,close,prior=previous)))
+            previous = close
+        days += [session("2026-01-14",bar(124,125,104,104,prior=124)),
+                 session("2026-01-15",bar(119,120,103,115,prior=104))]
+        signals = {days[0][0]: [signal]}
+        capped = backtest.simulate(days, signals, mode="single-trail", rate=0, dp=0)
+        runner = backtest.simulate(days, signals, mode="uncapped-trail", rate=0, dp=0)
+        self.assertEqual(capped["trades"][0]["reason"], "T2")
+        self.assertEqual(runner["trades"][0]["reason"], "trail")
+        self.assertGreater(runner["trades"][0]["r"], 2.5)
+        self.assertEqual(runner["by_setup"]["Pullback"]["pnl"], runner["closed_pnl"])
+        self.assertEqual(runner["by_reason"]["trail"]["trades"], 1)
+
     def test_single_exit_trail_arms_then_covers_costs_at_stop(self):
         signal = {"ticker":"TEST","industry":"Example","trigger":100,
                   "atr":5,"stop":95,"resistance":None}
