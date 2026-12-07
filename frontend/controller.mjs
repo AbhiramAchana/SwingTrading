@@ -236,7 +236,7 @@ export function mountDesk(root, data, present) {
       weekday:'short', hour:'2-digit', minute:'2-digit', hourCycle:'h23',
     }).formatToParts(new Date()).map(({type,value})=>[type,value]));
     const today = [ist.year,ist.month,ist.day].join('-');
-    const pastRefresh = Number(ist.hour)*60 + Number(ist.minute) >= 17*60+37;
+    const pastRefresh = Number(ist.hour)*60 + Number(ist.minute) >= 16*60+30;
     const waiting = data.session < today && pastRefresh && !['Sat','Sun'].includes(ist.weekday);
     const source = el('source');
     source.classList.toggle('warn', waiting || data.session !== data.expected_date);
