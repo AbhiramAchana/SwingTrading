@@ -309,7 +309,11 @@ export function mountDesk(root, data, present) {
     const query = tickerQuery(el('search').value);
     const matchesQuery = new Set(findCompanies(catalog,query,catalog.length).map(row=>row.symbol));
     const industry=el('industry-rs').value;
-    const passingIndustry=r=>industry==='all'||(r.sector_rs!=null && (industry==='leading'?r.sector_rs>=0:r.sector_rs<0));
+    const industryStrength=r=>r.industry_rs_pp ?? (r.sector_rs==null?null:r.sector_rs*100);
+    const passingIndustry=r=>{
+      const relative=industryStrength(r);
+      return industry==='all'||(relative!=null && (industry==='leading'?relative>=0:relative<0));
+    };
     const matching = data.candidates.filter(r => passingIndustry(r) && ['setup','status','quality'].every(k => el(k).value === 'All' || el(k).value === r[k] ||
       (k==='setup' && el(k).value==='Contractions' && ['Pullback','Tight consolidation'].includes(r.setup))) && (!query || matchesQuery.has(r.ticker) || r.ticker.includes(query)));
     const sort=el('sort').value;
@@ -319,7 +323,14 @@ export function mountDesk(root, data, present) {
     }
     if(sort==='setup') matching.sort((a,b)=>a.setup.localeCompare(b.setup)||a.ticker.localeCompare(b.ticker));
     else if(sort==='upside') matching.sort((a,b)=>b.target/b.entry-a.target/a.entry);
-    else if(sort!=='rank') matching.sort((a,b)=>a[sort]==null?Number(b[sort]!=null):b[sort]==null?-1:(ascending?1:-1)*(a[sort]-b[sort])||a.ticker.localeCompare(b.ticker));
+    else if(sort!=='rank') {
+      const field=row=>sort==='sector_rs'?industryStrength(row):sort==='rs'?(row.rs_pp??row.rs):row[sort];
+      matching.sort((a,b)=>{
+        const left=field(a), right=field(b);
+        return left==null?Number(right!=null):right==null?-1:
+          (ascending?1:-1)*(left-right)||a.ticker.localeCompare(b.ticker);
+      });
+    }
     const pages=Math.max(1,Math.ceil(matching.length/pageSize));
     page=Math.min(page,pages-1);
     const ready=data.candidates.filter(r=>r.quality==='Plan ready').length;
@@ -449,7 +460,7 @@ export function mountDesk(root, data, present) {
     intradayRows = null;
     el('day-run').disabled = true;
     present('day-rows',{rows:[]});
-    present('day-chart',{bars:[]});
+    el('day-chart').hidden=true;
     daySource.textContent = 'Loading five-minute NSE bars…';
     el('day-status').textContent = '';
     try {
@@ -514,7 +525,7 @@ export function mountDesk(root, data, present) {
     intradayRows = null;
     el('day-run').disabled = true;
     present('day-rows',{rows:[]});
-    present('day-chart',{bars:[]});
+    el('day-chart').hidden=true;
     if (!file) {el('day-status').textContent='Choose a CSV to begin.';return;}
     try {
       if (file.size > 20*1024*1024) throw new Error('CSV must be 20 MB or smaller.');
@@ -537,7 +548,7 @@ export function mountDesk(root, data, present) {
         settings.positionCap<=0 || settings.risk<=0 || settings.capital<=0 || settings.rate>=1) {
       el('day-status').textContent='Check the lab inputs and the account and cost inputs in Trade plan.';
       present('day-rows',{rows:[]});
-    present('day-chart',{bars:[]});
+    el('day-chart').hidden=true;
       return;
     }
     const results = intradayRows.map(row=>replaySession(row,settings));
@@ -548,6 +559,7 @@ export function mountDesk(root, data, present) {
     present('day-rows',{rows:results.slice(0,1000)});
     const latest=intradayRows[0];
     const levels=results[0];
+    el('day-chart').hidden=false;
     present('day-chart',{label:latest.symbol+' five-minute chart for '+latest.date,
       bars:[...latest.bars].sort(([a],[b])=>a-b).map(([minute,bar])=>({...bar,label:labelMinute(minute)})),
       overlays:[],levels:planChartLevels(levels.trigger,levels.stop,levels.target)});

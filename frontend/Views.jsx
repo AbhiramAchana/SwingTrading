@@ -395,7 +395,7 @@ export function IntradayLab() {
             <tbody id="day-rows"></tbody>
           </table>
         </div>
-        <div id="day-chart" className="desk-chart"></div>
+        <div id="day-chart" className="desk-chart" hidden></div>
         <p>
           The 09:15–09:30 range sets the trigger and midpoint stop. Confirmation
           requires a completed close above the range by 14:00. The simulator
