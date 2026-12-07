@@ -7,14 +7,20 @@ import sys
 from pathlib import Path
 
 VARIANTS = (
-    ("baseline", "baseline", False, None),
-    ("risk-off-block", "baseline", True, None),
-    ("industry-rs", "baseline", False, "0"),
-    ("v2", "leadership", True, "0"),
+    ("baseline", "baseline", None, None),
+    ("risk-off-block", "baseline", "--risk-off-only", None),
+    ("industry-rs", "baseline", None, "0"),
+    ("v2", "leadership", "--risk-off-only", "0"),
+    ("choppy-half", "baseline", "--regime-gate", None),
+    ("v2-soft-sector-risk-off", "leadership", "--risk-off-only", None),
+    ("v2-soft-sector", "leadership", "--regime-gate", None),
+    ("v2-sector-minus-2", "leadership", "--regime-gate", "-2"),
 )
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--window", action="append", required=True, metavar="END:SESSIONS")
+parser.add_argument("--variant", action="append", choices=[row[0] for row in VARIANTS],
+                    help="Run only the selected comparison variants")
 parser.add_argument("--history-dir", type=Path)
 parser.add_argument("--session-calendar", type=Path)
 universe = parser.add_mutually_exclusive_group()
@@ -36,15 +42,17 @@ for window in args.window:
         parser.error("Each window requires an end date and positive session count")
     from datetime import date as date_type
     date_type.fromisoformat(date)
-    for name, rules, block_risk_off, floor in VARIANTS:
+    for name, rules, gate, floor in VARIANTS:
+        if args.variant and name not in args.variant:
+            continue
         snapshot = out / f"{date}-{count}-{name}.json"
         command = [sys.executable, str(root/"scan.py"), "--rules",rules,
                    "--backtest-sessions",count,"--backtest-end",date,"--no-browser",
                    "--json-only","--result-json",str(snapshot),
                    "--backtest-capital",args.backtest_capital,"--round-trip-cost",args.round_trip_cost,
                    "--dp-fee",args.dp_fee]
-        if block_risk_off:
-            command.append("--risk-off-only")
+        if gate:
+            command.append(gate)
         if floor is not None:
             command.extend(["--sector-floor",floor])
         for option in ("history_dir","session_calendar","constituents","roster_dir","corporate_actions","risk_flags"):

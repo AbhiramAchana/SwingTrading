@@ -56,7 +56,7 @@ experiments. Use `python refresh_dev.py` for the local dev dashboard.
   by the scan cutoff. A flag cannot affect a session before that date.
 - `python refresh_dev.py --backtest-sessions 24` runs both exit variants.
   Fixed exits close at the full-position T2 or session 10, subject to stops.
-  The hybrid sells half at T1 and moves the remainder's stop to cover modeled
+  The hybrid sells half at T1, targets T2 on the remainder, and moves the remainder's stop to cover modeled
   entry costs and the flat sell charge. Its EMA signal exits at the next open.
   Single-exit trailing arms at +1.25R, uses a cost-adjusted stop and the same
   EMA exit, and closes the whole position at T2 if reached first. It times out
@@ -256,3 +256,26 @@ instrument list. The adapter uses the authenticated historical candle
 endpoint and divides longer relative-volume windows into requests below
 the documented candle limit. It exposes the selected provider in the
 response header. Confirm the account's data terms before enabling it.
+
+
+For a local broker connection, put the selected provider and its server-only
+credentials in `.env.local` in the project directory. Restart Vite and use its
+loopback URL. If running a separate private deployment, use its server-side
+environment settings and protect access before enabling broker data.
+
+For archive recovery, `archive_nse.py` uses one paced request stream and honors
+transient rate limits. An access refusal stops retrieval and preserves the cache.
+Use a verified session calendar to distinguish missing sessions from holidays.
+The factor utility reads NSE corporate-action announcements and checks their
+price basis against cached cash bhavcopies. It reports unresolved cases for
+review. Supply its output with `--corporate-actions` after inspecting it.
+
+```powershell
+python nse_actions.py 2021-01-01 2026-12-04 --history-dir cache/nse --output actions.local.csv
+python research.py --history-dir cache/nse --window 2026-12-04:20 --variant v2-soft-sector --variant v2-sector-minus-2
+```
+
+The hosted refresh can publish EOD prices and cash-series flags if the board
+meeting endpoint is unavailable. The snapshot labels earnings coverage as
+unavailable in that case. ASM/GSM coverage still uses an independently verified
+surveillance feed.

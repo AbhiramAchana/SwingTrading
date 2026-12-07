@@ -22,7 +22,7 @@ def download(path):
         return response.read()
 
 
-def session_files(day, cache):
+def session_files(day, cache, fetch=download):
     date = day.isoformat()
     path = cache / f"{date}.json"
     if path.exists():
@@ -38,18 +38,18 @@ def session_files(day, cache):
         cash_path = f"/cm/BhavCopy_NSE_CM_0_0_0_{day:%Y%m%d}_F_0000.csv.zip"
     index_path = f"/indices/ind_close_all_{day:%d%m%Y}.csv"
     try:
-        cash = download(cash_path)
+        cash = fetch(cash_path)
     except urllib.error.HTTPError as error:
         if error.code not in (404, 410):
             raise
         try:
-            download(index_path)
+            fetch(index_path)
         except urllib.error.HTTPError as index_error:
             if index_error.code in (404, 410):
                 return date, None
             raise
         raise ValueError(f"NSE index report exists but cash bhavcopy is missing for {date}") from error
-    index = download(index_path)
+    index = fetch(index_path)
     securities = parse_cash_report(cash, date, report_date, legacy)
     index_rows = csv.DictReader(io.StringIO(index.decode("utf-8-sig")))
     index_row = next((row for row in index_rows if row["Index Name"] == "Nifty 50"
@@ -84,7 +84,10 @@ def session_files(day, cache):
 
 
 def parse_cash_report(cash, date, report_date, legacy):
-    with zipfile.ZipFile(io.BytesIO(cash)) as archive:
+    stream = io.BytesIO(cash)
+    if not zipfile.is_zipfile(stream):
+        raise ValueError(f"Invalid NSE cash archive for {date}")
+    with zipfile.ZipFile(stream) as archive:
         members = [name for name in archive.namelist() if name.endswith(".csv")]
         if len(members) != 1:
             raise ValueError(f"Unexpected NSE archive contents for {date}")
@@ -133,6 +136,14 @@ def history(cutoff, cache, count=61):
     return sorted(sessions.items())[-count:]
 
 
+def compatible_action_basis(raw_close, exchange_previous, opening, factor):
+    adjusted = raw_close * factor
+    if math.isclose(exchange_previous, adjusted, abs_tol=.1, rel_tol=.001):
+        return True
+    return (math.isclose(exchange_previous, raw_close, abs_tol=.1, rel_tol=.001)
+            and math.isclose(opening, adjusted, rel_tol=.12))
+
+
 def stock_history(symbol, sessions, count=60, strict=False, actions=None):
     if symbol not in sessions[-1][1]["securities"]:
         return "no NSE bar", []
@@ -148,8 +159,10 @@ def stock_history(symbol, sessions, count=60, strict=False, actions=None):
             return "non-EQ series", []
         if actions and (symbol, date) in actions and bars:
             factor = actions[symbol, date]
+            if not compatible_action_basis(prior_close, previous, opening, factor):
+                return "price-basis review", []
             bars = [[b[0], b[1]*factor, b[2]*factor, b[3]*factor, b[4]/factor, b[5]*factor, b[6]] for b in bars]
-            prior_close *= factor
+            prior_close = previous
             prior_isin = isin
         if prior_close is not None and (
             isin != prior_isin or not math.isclose(previous, prior_close, abs_tol=0.1, rel_tol=0.001)

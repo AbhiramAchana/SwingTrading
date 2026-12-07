@@ -62,6 +62,27 @@ class SwingDeskTests(unittest.TestCase):
         self.assertEqual(strategy.applicable_flags([future,undated],"2026-12-04",historical=True), [future])
         self.assertEqual(strategy.applicable_flags([future,undated],"2026-12-04"), [future,undated])
 
+    def test_retry_after_honors_server_delay(self):
+        from archive_nse import retry_delay
+        now = dt.datetime(2026,12,4,9,0,tzinfo=dt.timezone.utc)
+        self.assertEqual(retry_delay("Fri, 04 Dec 2026 09:00:15 GMT", 0, now), 15)
+        self.assertEqual(retry_delay("0", 1, now), 4)
+
+    def test_hybrid_takes_t2_for_one_share_and_after_same_day_partial(self):
+        signal = {"ticker":"TEST","industry":"Example","trigger":100,
+                  "atr":5,"stop":95,"resistance":None}
+        days = [session("2026-12-01",bar(100,101,99,100)),
+                session("2026-12-02",bar(100,113,99,112))]
+        one = backtest.simulate(days, {"2026-12-01":[signal]}, mode="hybrid", starting_cash=1200, rate=0, dp=0)
+        two = backtest.simulate(days, {"2026-12-01":[signal]}, mode="hybrid", starting_cash=2000, rate=0, dp=0)
+        self.assertEqual(one["trades"][0]["reason"], "T2")
+        self.assertAlmostEqual(one["realized_pnl"], 12.5)
+        self.assertAlmostEqual(two["realized_pnl"], 20)
+
+    def test_action_may_keep_cum_date_reference_in_ex_date_report(self):
+        self.assertTrue(nse.compatible_action_basis(100,100,51,.5))
+        self.assertFalse(nse.compatible_action_basis(100,100,100,.5))
+
     def test_single_exit_trail_arms_then_covers_costs_at_stop(self):
         signal = {"ticker":"TEST","industry":"Example","trigger":100,
                   "atr":5,"stop":95,"resistance":None}

@@ -180,7 +180,14 @@ def scan(args):
     watchlist = list(current_roster)[:args.limit] if args.limit else list(current_roster)
 
     flags = strategy.risk_flags(args.risk_flags)
-    earnings = nse.board_earnings(session) if args.nse_earnings else {}
+    earnings = {}
+    earnings_loaded = False
+    if args.nse_earnings:
+        try:
+            earnings = nse.board_earnings(session)
+            earnings_loaded = True
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            print(f"NSE board meetings unavailable: {error}. Publishing without earnings coverage.", flush=True)
     undated_flags = sum(not flag.get("known_on") for rows in flags.values() for flag in rows)
     if args.backtest_sessions and args.block_flagged and undated_flags:
         raise ValueError("Every risk flag needs known_on for a replay with event blocking")
@@ -203,8 +210,11 @@ def scan(args):
                 return "screened", bars(symbol + ".NS", session)
             except RuntimeError:
                 return "unavailable", []
-        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-            entries = dict(zip(members, pool.map(evaluate, members)))
+        if window:
+            entries = {symbol: evaluate(symbol) for symbol in members}
+        else:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+                entries = dict(zip(members, pool.map(evaluate, members)))
         histories = {s: rows for s,(status,rows) in entries.items() if status == "screened"}
         context = strategy.market_context(window, histories, current) if window else None
         screen_date = index[-1][0]
@@ -285,7 +295,7 @@ def scan(args):
         "universe": len(current_roster), "attempted": len(watchlist), "coverage": coverage,
         "min_turnover": args.min_turnover, "candidates": candidates,
         "exclusions": exclusions, "context": context, "rules": args.rules,
-        "flags_loaded": bool(args.risk_flags), "nse_earnings_loaded": args.nse_earnings, "backtest": experiments, "replay_error": replay_error,
+        "flags_loaded": bool(args.risk_flags), "nse_earnings_loaded": earnings_loaded, "nse_t2t_loaded": args.nse_earnings, "backtest": experiments, "replay_error": replay_error,
         "regime_gate": args.regime_gate or args.risk_off_only, "risk_off_only": args.risk_off_only, "adjustments_loaded": bool(args.corporate_actions),
         "constituents": "Dated constituent archive" if args.roster_dir else "User-supplied CSV" if args.constituents else "Nifty Indices",
         "point_in_time_roster": bool(args.roster_dir),

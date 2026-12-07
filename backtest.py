@@ -2,6 +2,7 @@
 import math
 from statistics import mean
 from strategy import ema
+from nse import compatible_action_basis
 
 
 def fill_price(bar, trigger, maximum):
@@ -33,7 +34,11 @@ def simulate(sessions, signals, mode="fixed", starting_cash=100_000, rate=.0035,
         for symbol, position in positions.items():
             factor = adjustments.get((symbol,date))
             if factor:
+                bar = prices.get(symbol)
+                if not bar or not compatible_action_basis(position["last"],bar[4],bar[6],factor):
+                    raise ValueError(f"Unverified price-basis adjustment for open position {symbol} on {date}")
                 position["shares"] /= factor
+                position["initial_shares"] /= factor
                 for key in ("fill","stop","last","t1","t2"):
                     position[key] *= factor
                 histories[symbol] = [x*factor for x in histories.get(symbol,[])]
@@ -93,11 +98,14 @@ def simulate(sessions, signals, mode="fixed", starting_cash=100_000, rate=.0035,
                 price, reason = stop, "stop"
             elif mode == "fixed" and high >= position["t2"]:
                 price, reason = position["t2"], "T2"
-            elif mode == "hybrid" and not position["partial"] and high >= position["t1"] and position["shares"] >= 2:
-                close_part(position, position["t1"], position["shares"]//2)
-                position["partial"] = True
-                remaining = position["shares"]
-                position["stop"] = (position["fill"]*(1+rate/2)+dp/remaining)/(1-rate/2)
+            elif mode == "hybrid":
+                if not position["partial"] and high >= position["t1"] and position["shares"] >= 2:
+                    close_part(position, position["t1"], position["shares"]//2)
+                    position["partial"] = True
+                    remaining = position["shares"]
+                    position["stop"] = (position["fill"]*(1+rate/2)+dp/remaining)/(1-rate/2)
+                if high >= position["t2"]:
+                    price, reason = position["t2"], "T2"
             elif mode == "single-trail":
                 if high >= position["t2"]:
                     price, reason = position["t2"], "T2"
