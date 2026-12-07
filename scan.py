@@ -319,7 +319,11 @@ def scan(args):
                     status, data = "sector leadership", None
             if data:
                 if index[-1][0] == session and window:
-                    data["daily_chart"] = [dict(zip(("date","high","low","close","volume","open"), row[:6])) for row in rows[-60:]]
+                    data["daily_chart"] = [
+                        {"date":day,"high":round(high,2),"low":round(low,2),"close":round(close,2),
+                         "volume":round(volume),"open":round(opening,2)}
+                        for day,high,low,close,volume,opening,_ in rows[-60:]
+                    ]
                 data["max_chase"] = data["trigger"] + .35*data["atr"]
                 data["flags"] = applicable
                 data["regime"] = context["regime"] if context else "Unknown"
@@ -424,6 +428,10 @@ def scan(args):
     for candidate in candidates:
         if revised:
             candidate["diagnostics"]["delivery_pct"] = deliveries.get(candidate["ticker"])
+            candidate["diagnostics"] = {
+                field: round(value,2) if isinstance(value,float) else value
+                for field,value in candidate["diagnostics"].items()
+            }
             candidate["relative_strength_windows"] = rank_metrics.get(candidate["ticker"], {})
         candidate["rs_pp"] = candidate["rs"]
         candidate["industry_rs_pp"] = None if candidate.get("sector_rs") is None else candidate["sector_rs"] * 100
