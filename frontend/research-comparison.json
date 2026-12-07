@@ -1428,6 +1428,183 @@
             "max_drawdown": 0.055906324197085966
           }
         }
+      },
+      {
+        "name": "swing-v1",
+        "exits": {
+          "fixed": {
+            "closed_trades": 72,
+            "strategy_return": -0.04298330000000006,
+            "expectancy_r": -0.16065833962779758,
+            "profit_factor": 0.6884131104921594,
+            "max_drawdown": 0.07009340965761479,
+            "by_setup": {
+              "Pullback": {
+                "trades": 20,
+                "expectancy_r": -0.3240983808349659,
+                "pnl": -1677.8
+              },
+              "Tight consolidation": {
+                "trades": 52,
+                "expectancy_r": -0.09779678531734821,
+                "pnl": -2558.08
+              }
+            },
+            "by_reason": {
+              "T2": {
+                "trades": 4,
+                "expectancy_r": 1.9443350481918062,
+                "pnl": 2586.44
+              },
+              "stop": {
+                "trades": 31,
+                "expectancy_r": -0.9999999999999988,
+                "pnl": -11662.39
+              },
+              "time": {
+                "trades": 37,
+                "expectancy_r": 0.31500700956841376,
+                "pnl": 4840.07
+              }
+            },
+            "win_rate": 0.3888888888888889,
+            "average_win_r": 0.8804841216489318,
+            "average_loss_r": -0.8232035422584435,
+            "holding_sessions_avg": 7.819444444444445,
+            "longest_loss_streak": 6,
+            "expectancy_iid_95": [
+              -0.38091037473114575,
+              0.05959369547555057
+            ],
+            "price_benchmarks": {
+              "nifty 500": 0.006011090001233121,
+              "nifty midcap 150": 0.014926940904600894
+            }
+          },
+          "hybrid": {
+            "closed_trades": 57,
+            "strategy_return": -0.037451400000000024,
+            "expectancy_r": -0.20055383333478702,
+            "profit_factor": 0.6585910034737402,
+            "max_drawdown": 0.06308247149836155,
+            "by_setup": {
+              "Breakout": {
+                "trades": 1,
+                "expectancy_r": -3.0719238133614755,
+                "pnl": -545.84
+              },
+              "Pullback": {
+                "trades": 17,
+                "expectancy_r": -0.39690556621362905,
+                "pnl": -2299.93
+              },
+              "Tight consolidation": {
+                "trades": 39,
+                "expectancy_r": -0.04133974515614591,
+                "pnl": -1379.32
+              }
+            },
+            "by_reason": {
+              "T2": {
+                "trades": 9,
+                "expectancy_r": 1.6652282013710056,
+                "pnl": 5590.43
+              },
+              "gap stop": {
+                "trades": 2,
+                "expectancy_r": -1.6352391652897886,
+                "pnl": -623.76
+              },
+              "stop": {
+                "trades": 32,
+                "expectancy_r": -0.9061369854356656,
+                "pnl": -10741.73
+              },
+              "time": {
+                "trades": 10,
+                "expectancy_r": 0.3304298672664567,
+                "pnl": 889.26
+              },
+              "trail": {
+                "trades": 4,
+                "expectancy_r": 0.6359852198585993,
+                "pnl": 660.71
+              }
+            },
+            "win_rate": 0.40350877192982454,
+            "average_win_r": 1.0016337024462045,
+            "average_loss_r": -1.0137983428336932,
+            "holding_sessions_avg": 10.736842105263158,
+            "longest_loss_streak": 9,
+            "expectancy_iid_95": [
+              -0.4896331752036668,
+              0.08852550853409277
+            ],
+            "price_benchmarks": {
+              "nifty 500": 0.006011090001233121,
+              "nifty midcap 150": 0.014926940904600894
+            }
+          },
+          "single-trail": {
+            "closed_trades": 70,
+            "strategy_return": -0.042427299999999946,
+            "expectancy_r": -0.1722845002539074,
+            "profit_factor": 0.6289295271559534,
+            "max_drawdown": 0.07355733455816249,
+            "by_setup": {
+              "Pullback": {
+                "trades": 18,
+                "expectancy_r": -0.3759312677763633,
+                "pnl": -2415.53
+              },
+              "Tight consolidation": {
+                "trades": 52,
+                "expectancy_r": -0.10179138841921112,
+                "pnl": -2406.61
+              }
+            },
+            "by_reason": {
+              "T2": {
+                "trades": 8,
+                "expectancy_r": 1.9513084648927905,
+                "pnl": 5205.08
+              },
+              "gap stop": {
+                "trades": 1,
+                "expectancy_r": -0.8298233277587063,
+                "pnl": -325.65
+              },
+              "stop": {
+                "trades": 34,
+                "expectancy_r": -0.8823529411764691,
+                "pnl": -10906.73
+              },
+              "time": {
+                "trades": 23,
+                "expectancy_r": 0.020341673323876024,
+                "pnl": 177.45
+              },
+              "trail": {
+                "trades": 4,
+                "expectancy_r": 0.6728955260984169,
+                "pnl": 1027.72
+              }
+            },
+            "win_rate": 0.35714285714285715,
+            "average_win_r": 0.9327137224461559,
+            "average_loss_r": -0.8423275733077956,
+            "holding_sessions_avg": 7.9,
+            "longest_loss_streak": 9,
+            "expectancy_iid_95": [
+              -0.4050299966634521,
+              0.06046099615563724
+            ],
+            "price_benchmarks": {
+              "nifty 500": 0.006011090001233121,
+              "nifty midcap 150": 0.014926940904600894
+            }
+          }
+        }
       }
     ]
   },
