@@ -140,3 +140,18 @@ dev-preview/action-review.local.json.
 December 7 NSE earnings, ASM and GSM endpoints responded locally before close.
 The GitHub Actions post-close run still needs a coverage check. Both trade
 plan disclosures already use native details and summary elements.
+
+## December 7 swing and Focus validation
+
+The 1,000-session Risk-on contraction EMA20 trial returned +15.64% with
+existing stops (+0.178R, 18.33% drawdown) and +8.76% with wider stops
+(+0.118R, 16.58% drawdown). With the same wide stops, 0.75% per-position
+risk and 5% portfolio heat returned +17.78% (+0.141R, 24.11% drawdown).
+The 250-session July 2023 to July 2024 wide-stop Risk-on run returned
++19.36%. The active daily rules retain baseline pending prospective evidence.
+
+Focus now takes the intraday target, checks the extended opening range for
+a VWAP pullback, blocks fee-heavy and flagged entries, and trails qualified
+delivery carries using EMA20. A local JSON export contains 1,426 dated
+research plans. The two-year broker replay still needs authorized five-minute
+bars. No live pilot execution was performed.
