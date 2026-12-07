@@ -13,6 +13,7 @@ def fill_price(bar, trigger, maximum):
 
 
 def simulate(sessions, signals, mode="fixed", starting_cash=100_000, rate=.0035, dp=20, adjustments=None):
+    uncapped = mode == "uncapped-trail"
     cash = starting_cash
     positions, trades = {}, []
     histories = {}
@@ -77,7 +78,7 @@ def simulate(sessions, signals, mode="fixed", starting_cash=100_000, rate=.0035,
                 "initial_risk": shares*stop_cost+dp,"last":fill,
                 "t1":min(fill+1.5*risk,resistance) if resistance else fill+1.5*risk,
                 "t2":fill+2.5*risk,"partial":False,"trail_armed":False,"exit_next":False,
-                "regime":signal.get("regime","Unknown")}
+                "regime":signal.get("regime","Unknown"),"setup":signal.get("setup","Unknown")}
         for symbol, position in list(positions.items()):
             bar = prices.get(symbol)
             if not bar:
@@ -106,13 +107,14 @@ def simulate(sessions, signals, mode="fixed", starting_cash=100_000, rate=.0035,
                     position["stop"] = (position["fill"]*(1+rate/2)+dp/remaining)/(1-rate/2)
                 if high >= position["t2"]:
                     price, reason = position["t2"], "T2"
-            elif mode == "single-trail":
-                if high >= position["t2"]:
+            elif mode in ("single-trail", "uncapped-trail"):
+                if not uncapped and high >= position["t2"]:
                     price, reason = position["t2"], "T2"
                 elif not position["trail_armed"] and high >= position["fill"]+1.25*(position["fill"]-stop):
                     position["trail_armed"] = True
                     position["stop"] = (position["cost"]+dp)/(position["shares"]*(1-rate/2))
-            if price is None and age >= (20 if mode == "hybrid" or position["trail_armed"] else 10):
+            max_age = (40 if uncapped else 20) if position["trail_armed"] else (20 if mode == "hybrid" else 10)
+            if price is None and age >= max_age:
                 price, reason = close, "time"
             if price is None and (position["partial"] or position["trail_armed"]) and len(histories[symbol]) >= 10 and close < ema(histories[symbol][-30:],10):
                 position["exit_next"] = True
@@ -120,7 +122,8 @@ def simulate(sessions, signals, mode="fixed", starting_cash=100_000, rate=.0035,
                 close_part(position, price, position["shares"])
                 pnl = position["proceeds"] - position["cost"]
                 trades.append({"ticker":symbol,"entry":position["date"],"exit":date,
-                    "pnl":pnl,"r":pnl/position["initial_risk"],"reason":reason,"regime":position["regime"]})
+                    "pnl":pnl,"r":pnl/position["initial_risk"],"reason":reason,"regime":position["regime"],
+                    "setup":position["setup"]})
                 del positions[symbol]
         equity = cash + sum(p["last"]*p["shares"] for p in positions.values())
         peak = max(peak,equity)
@@ -133,10 +136,16 @@ def simulate(sessions, signals, mode="fixed", starting_cash=100_000, rate=.0035,
         return mean(values) if values else None
     positive = sum(t["pnl"] for t in trades if t["pnl"] > 0)
     negative = -sum(t["pnl"] for t in trades if t["pnl"] < 0)
-    by_regime = {}
-    for regime in sorted({t["regime"] for t in trades}):
-        group = [t["r"] for t in trades if t["regime"] == regime]
-        by_regime[regime] = {"trades":len(group),"expectancy_r":mean(group)}
+    breakdowns = {}
+    for field in ("regime", "setup", "reason"):
+        groups = {}
+        for trade in trades:
+            groups.setdefault(trade[field], []).append(trade)
+        breakdowns["by_" + field] = {
+            label: {"trades": len(group), "expectancy_r": mean(t["r"] for t in group),
+                    "pnl": round(sum(t["pnl"] for t in group), 2)}
+            for label, group in sorted(groups.items())
+        }
     closed_pnl = positive - negative
     partial_pnl = sum(
         p["proceeds"] - p["cost"] * (1 - p["shares"] / p["initial_shares"])
@@ -155,5 +164,5 @@ def simulate(sessions, signals, mode="fixed", starting_cash=100_000, rate=.0035,
             "closed_trades":len(trades),"open_positions":len(positions),"win_rate":len(winners)/len(trades) if trades else None,
             "expectancy_r":average([t["r"] for t in trades]),"average_win_r":average(winners),
             "average_loss_r":average(losers),"profit_factor":positive/negative if negative else None,
-            "max_drawdown":drawdown,"ending_equity":equity_curve[-1][1],"by_regime":by_regime,
+            "max_drawdown":drawdown,"ending_equity":equity_curve[-1][1],**breakdowns,
             "trades":trades,"equity":equity_curve}

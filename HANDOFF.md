@@ -121,3 +121,22 @@ The research uses a current roster and has survivorship bias. Historical
 rosters and events require verified dated inputs. Keep baseline active.
 Live ICICI Direct Breeze candles still need a private authorized session
 and verified stock codes. Cross-device synchronization remains deferred.
+
+## December 7 exit diagnostics
+
+Matched 1,000-session runs use the same roster and corporate-action factors as
+the preceding comparison. Uncapped EMA returned -8.56% for baseline and -10.60%
+for strict Stage-2. Restricting Stage-2 to Risk-on pullbacks and tight
+consolidations with uncapped EMA returned +0.51% on 206 trades (+0.003R).
+Allowing half risk in Choppy returned -2.86%. These windows overlap and use a
+current roster. The active daily scan rules are unchanged.
+
+Current roster review found nine unresolved split or bonus rows among 60
+remaining cases. The audit newly verified DEEPINDS on 2023-04-10 after the
+April archive recovery. The matched replays keep the original factor file
+for comparability. The ignored review file is
+dev-preview/action-review.local.json.
+
+December 7 NSE earnings, ASM and GSM endpoints responded locally before close.
+The GitHub Actions post-close run still needs a coverage check. Both trade
+plan disclosures already use native details and summary elements.

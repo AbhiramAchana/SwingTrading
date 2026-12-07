@@ -1,10 +1,15 @@
 import {useState} from 'react';
+import {TradeBreakdown} from './Results.jsx';
 import windows from './research-comparison.json';
 
 const modes = {
-  fixed:'Fixed exit', hybrid:'Hybrid exit', 'single-trail':'Single-exit EMA trail',
+  fixed:'Fixed exit', hybrid:'Hybrid exit', 'single-trail':'Single-exit EMA trail', 'uncapped-trail':'Uncapped EMA trail',
 };
 const labels = {
+  'baseline-risk-on-contraction':'Baseline pullbacks and tight consolidations, Risk-on only',
+  'baseline-half-choppy-contraction':'Baseline pullbacks and tight consolidations, half risk in Choppy',
+  'v2-risk-on-contraction':'Stage-2 pullbacks and tight consolidations, Risk-on only',
+  'v2-half-choppy-contraction':'Stage-2 pullbacks and tight consolidations, half risk in Choppy',
   baseline:'Baseline', 'risk-off-block':'Risk-off blocked', 'industry-rs':'Industry strength only', 'choppy-half':'Half risk in Choppy', v2:'Research v2', 'v2-riskoff-soft':'Stage-2 without industry floor, full Choppy risk', 'v2-soft':'Stage-2 without industry floor, half Choppy risk', 'v2-minus-2':'Stage-2 with −2 pp industry floor',
 };
 const percent = value => (100*value).toFixed(2)+'%';
@@ -13,6 +18,8 @@ export function ResearchComparison() {
   const [windowIndex,setWindowIndex]=useState(0);
   const [exit,setExit]=useState('fixed');
   const window=windows[windowIndex];
+  const available = Object.entries(modes).filter(([key]) => window.variants.some(row => row.exits[key]));
+  const selectedExit = available.some(([key]) => key === exit) ? exit : 'fixed';
   const stage=window.variants.find(row=>row.name==='v2');
   return (
     <section className="panel" aria-labelledby="research-comparison-title">
@@ -24,8 +31,8 @@ export function ResearchComparison() {
           </select>
         </label>
         <label>Exit mode
-          <select value={exit} onChange={event=>setExit(event.target.value)}>
-            {Object.entries(modes).map(([key,label])=><option key={key} value={key}>{label}</option>)}
+          <select value={selectedExit} onChange={event=>setExit(event.target.value)}>
+            {available.map(([key,label])=><option key={key} value={key}>{label}</option>)}
           </select>
         </label>
       </div>
@@ -35,7 +42,8 @@ export function ResearchComparison() {
         <table aria-label="Matched research replay results">
           <thead><tr><th>Entry rules</th><th>Closed trades</th><th>Return</th><th>Expectancy</th><th>Profit factor</th><th>Max drawdown</th></tr></thead>
           <tbody>{window.variants.map(({name,exits})=>{
-            const result=exits[exit];
+            const result=exits[selectedExit];
+            if (!result) return null;
             return <tr key={name}>
               <td data-label="Entry rules">{labels[name]}</td>
               <td data-label="Closed trades">{result.closed_trades}</td>
@@ -47,8 +55,19 @@ export function ResearchComparison() {
           })}</tbody>
         </table>
       </div>
+      {window.variants.map(({name, exits}) => {
+        const result = exits[selectedExit];
+        if (!result?.by_setup) return null;
+        return (
+          <details key={name}>
+            <summary>{labels[name]} trade breakdown</summary>
+            <TradeBreakdown stats={result.by_setup} title="Closed trades by setup" />
+            <TradeBreakdown stats={result.by_reason} title="Closed trades by final exit reason" />
+          </details>
+        );
+      })}
       {stage
-        ? <p>Research v2 uses Stage-2 and tight setups, blocks Risk-off and unknown regimes, and requires nonnegative industry relative strength. The comparison includes variants with full and half risk in Choppy, where shown. {stage.exits[exit].closed_trades===0 && ' With zero completed trades, expectancy is unavailable.'}</p>
+        ? <p>Research v2 uses Stage-2 and tight setups, blocks Risk-off and unknown regimes, and requires nonnegative industry relative strength. The comparison includes variants with full and half risk in Choppy, where shown. {stage.exits[selectedExit]?.closed_trades===0 && ' With zero completed trades, expectancy is unavailable.'}</p>
         : <p>Use a Stage-2 window to compare the combined rules with baseline.</p>}
     </section>
   );

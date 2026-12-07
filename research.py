@@ -48,7 +48,7 @@ for window in args.window:
         snapshot = out / f"{date}-{count}-{name}.json"
         command = [sys.executable, str(root/"scan.py"), "--rules",rules,
                    "--backtest-sessions",count,"--backtest-end",date,"--no-browser",
-                   "--json-only","--result-json",str(snapshot),
+                   "--json-only","--replay-diagnostics","--result-json",str(snapshot),
                    "--backtest-capital",args.backtest_capital,"--round-trip-cost",args.round_trip_cost,
                    "--dp-fee",args.dp_fee]
         if gate:
@@ -66,7 +66,7 @@ for window in args.window:
             rows.append({"window":window,"variant":name,"exit":mode,
                          "first_session":result["equity"][1][0],"last_session":result["equity"][-1][0],
                          "roster":data["constituents"],
-                         **{key:value for key,value in result.items() if key not in ("trades","equity","by_regime")}})
+                         **{key:value for key,value in result.items() if key not in ("trades","equity","by_regime","by_setup","by_reason")}})
 with (out/"comparison.csv").open("w",newline="",encoding="utf-8") as stream:
     writer=csv.DictWriter(stream,fieldnames=list(rows[0]))
     writer.writeheader()
