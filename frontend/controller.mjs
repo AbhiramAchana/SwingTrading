@@ -231,12 +231,20 @@ export function mountDesk(root, data, present) {
     el('market-detail').textContent = m ? 'Nifty 50 '+num(m.nifty)+' (EMA20 '+num(m.nifty20)+', EMA50 '+num(m.nifty50)+') · Midcap 150 '+num(m.midcap)+' (EMA20 '+num(m.midcap20)+', EMA50 '+num(m.midcap50)+') · India VIX '+num(m.vix) : '';
     el('rules-summary').textContent='Active model: '+data.rules+' · Regime sizing '+(data.risk_off_only?'Risk-off and unknown entries blocked':data.regime_gate?'enabled':'research only')+' · '+(data.adjustments_loaded?'Supplied corporate-action factors applied where available.':'Price-basis breaks excluded pending adjustment review.');
     present('exclusions',{entries:Object.entries(data.exclusions),flags:data.screening_flags});
-    const partial = c.screened !== data.universe;
-    el('source').textContent = [partial ? 'Partial coverage' : 'Full coverage', 'Session ' + data.session, 'Universe: ' + data.constituents, 'Prices: ' + data.price_source, 'Minimum turnover ₹' + data.min_turnover + ' crore'].join(' · ');
-    if (data.session !== data.expected_date) {
-      el('source').classList.add('warn');
-      el('source').append(' · Benchmark predates ' + data.expected_date + '. Verify exchange calendar and data freshness.');
-    }
+    const ist = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+      timeZone:'Asia/Kolkata', year:'numeric', month:'2-digit', day:'2-digit',
+      weekday:'short', hour:'2-digit', minute:'2-digit', hourCycle:'h23',
+    }).formatToParts(new Date()).map(({type,value})=>[type,value]));
+    const today = [ist.year,ist.month,ist.day].join('-');
+    const pastRefresh = Number(ist.hour)*60 + Number(ist.minute) >= 17*60+37;
+    const waiting = data.session < today && pastRefresh && !['Sat','Sun'].includes(ist.weekday);
+    const source = el('source');
+    source.classList.toggle('warn', waiting || data.session !== data.expected_date);
+    source.textContent = 'Latest NSE session: ' + data.session + ' | ' + (m?.regime ?? 'Market regime unavailable');
+    if (waiting) source.append(' | Today’s final scan has not been published. The shortlist is from the displayed session.');
+    else if (data.session !== data.expected_date) source.append(' | Check the data date before using a plan.');
+    el('scan-coverage').textContent = c.screened + ' / ' + data.universe + ' screened | ' + data.price_source +
+      ' | Minimum turnover ' + data.min_turnover + ' crore';
     const metrics = [['Screened', c.screened + ' / ' + data.universe], ['Candidates', data.candidates.length], ['Stale or missing', c.stale + c.unavailable + c['no NSE bar']], ['Short history', c['short history']], ['Price-basis review', c['price-basis review']], ['Unattempted', data.universe - data.attempted]];
     present('metrics',{metrics});
     const query = tickerQuery(el('search').value);
@@ -255,8 +263,11 @@ export function mountDesk(root, data, present) {
     const pages=Math.max(1,Math.ceil(matching.length/pageSize));
     page=Math.min(page,pages-1);
     const ready=data.candidates.filter(r=>r.quality==='Plan ready').length;
-    el('filter-state').textContent=ready+' Plan ready in this scan'+(el('quality').value==='Plan ready'?' · '+matching.length+' match your other filters':'');
-    el('empty').textContent = matching.length ? '' : 'No setups match the current combination. Clear the other filters or use Show Plan ready.';
+    el('ready-only').setAttribute('aria-pressed', String(el('quality').value==='Plan ready'));
+    el('filter-state').textContent = el('quality').value === 'Plan ready'
+      ? matching.length + ' matching trade plans'
+      : ready + ' plan-ready setups in this scan';
+    el('empty').textContent = matching.length ? '' : 'No setups match. Use All setups or change the filters.';
     el('swing-table').hidden=!matching.length;
     el('pager').hidden=!matching.length;
     el('page-count').textContent=(page*pageSize+1)+'–'+Math.min((page+1)*pageSize,matching.length)+' of '+matching.length;

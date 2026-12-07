@@ -3,16 +3,6 @@ import { useEffect, useRef, useState } from "react";
 import { drawDeskChart } from "../desk.mjs";
 
 const number = (value) => (value == null ? "—" : value.toFixed(2));
-const scanLabels = [
-  "Setup",
-  "Status",
-  "Plan",
-  "Close ₹",
-  "Trigger ₹",
-  "Stop ₹",
-  "T1 ₹",
-  "T1 R:R",
-];
 const dayLabels = [
   "Session",
   "Symbol",
@@ -27,52 +17,20 @@ const dayLabels = [
 
 export function ScanRows({ rows, names, onPlan }) {
   return rows.map((row) => {
-    const values = [
-      row.setup,
-      row.status,
-      row.quality,
-      ...[row.close, row.trigger, row.stop, row.target, row.rr].map(number),
-    ];
     return (
       <tr key={row.ticker}>
         <td>
           {row.ticker}
-          <a
-            className="chart"
-            href={
-              "https://www.tradingview.com/chart/?symbol=" +
-              encodeURIComponent("NSE:" + row.ticker)
-            }
-            target="_blank"
-            rel="noopener"
-            aria-label={"TradingView chart for " + row.ticker}
-          >
-            Chart
-          </a>
           <span className="stock-name">{names.get(row.ticker)}</span>
-          {row.industry && (
-            <span className="stock-name">
-              {row.industry}
-              {row.sector_rs != null &&
-                " · " + number(row.sector_rs * 100) + " pp RS"}
-            </span>
-          )}
         </td>
-        {values.map((value, index) => (
-          <td key={scanLabels[index]} data-label={scanLabels[index]}>
-            {index === 2 ? (
-              <span
-                className={
-                  "badge " + (value === "Plan ready" ? "ready" : "limited")
-                }
-              >
-                {value}
-              </span>
-            ) : (
-              value
-            )}
-          </td>
-        ))}
+        <td data-label="Setup">
+          {row.setup}
+          {row.quality !== "Plan ready" && <span className="stock-name">{row.quality}</span>}
+        </td>
+        <td data-label="Entry">{money(row.trigger)}</td>
+        <td data-label="Stop">{money(row.stop)}</td>
+        <td data-label="Target 1">{money(row.target)}</td>
+        <td data-label="Reward / risk">{number(row.rr)}R</td>
         <td data-label="Action">
           <button
             type="button"

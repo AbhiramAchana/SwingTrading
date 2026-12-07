@@ -3,7 +3,7 @@ name: Refresh NSE swing dashboard
 on:
   workflow_dispatch:
   schedule:
-    - cron: '0 12,13 * * *'
+    - cron: '7 12,13,14 * * *'
 
 permissions:
   contents: write
@@ -16,7 +16,7 @@ jobs:
   snapshot:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -35,6 +35,10 @@ jobs:
         shell: bash
         run: |
           session=$(TZ=Asia/Kolkata date +%F)
+          if [[ "$(TZ=Asia/Kolkata date +%H%M)" < "1530" ]]; then
+            echo "Skipping before the regular NSE close. No snapshot was changed." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           python - "$session" <<'PY'
           import datetime
           import os
@@ -52,6 +56,9 @@ jobs:
           if snapshot is None:
               print("No final official file for this session. Keeping the existing dashboard.")
           PY
+          if ! grep -qx 'available=true' "$GITHUB_OUTPUT"; then
+            echo "NSE has no final report pair for $session. Kept the last published session." >> "$GITHUB_STEP_SUMMARY"
+          fi
           if grep -qx 'available=true' "$GITHUB_OUTPUT"; then
             inputs=()
             if [[ -n "$NSE_VERIFIED_EVENT_CSV_URL" || -n "$NSE_VERIFIED_ACTION_CSV_URL" ]]; then
@@ -71,6 +78,7 @@ jobs:
               fi
             fi
             python scan.py --no-browser --json-only --result-json public/snapshot.json --require-session "$session" --nse-earnings --nse-surveillance --backtest-sessions 24 --allow-replay-failure "${inputs[@]}"
+            echo "Validated NSE session $session." >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Push updated dashboard
         id: push

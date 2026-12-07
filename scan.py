@@ -20,6 +20,7 @@ ROOT = pathlib.Path(__file__).resolve().parent
 CACHE = ROOT / "cache"
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 CONSTITUENTS = "https://www.niftyindices.com/IndexConstituent/ind_nifty500list.csv"
+CONSTITUENTS_ARCHIVE = "https://archives.nseindia.com/content/indices/ind_nifty500list.csv"
 BENCHMARK = "^NSEI"
 
 
@@ -30,7 +31,22 @@ def fetch(url):
 
 
 def constituent_catalog(csv_path):
-    content = csv_path.read_bytes() if csv_path else fetch(CONSTITUENTS)
+    if csv_path:
+        return parse_constituent_catalog(csv_path.read_bytes())
+    failures = []
+    for name, url in (("Nifty Indices", CONSTITUENTS), ("NSE Archives", CONSTITUENTS_ARCHIVE)):
+        try:
+            catalog = parse_constituent_catalog(fetch(url))
+        except (OSError, ValueError) as error:
+            failures.append(f"{name}: {error}")
+            continue
+        if failures:
+            print(f"Using validated constituent roster from {name}. Primary source: {failures[0]}", flush=True)
+        return catalog
+    raise ValueError("Official Nifty 500 roster unavailable. " + " | ".join(failures))
+
+
+def parse_constituent_catalog(content):
     rows = csv.DictReader(io.StringIO(content.decode("utf-8-sig")))
     catalog = {}
     for row in rows:

@@ -86,3 +86,9 @@ footer{margin-top:24px;padding-top:10px;border-top:1px solid var(--border);color
   white-space:nowrap;
   font-variant-numeric:tabular-nums;
 }
+
+#scan .shortlist-actions {margin-bottom: 8px}
+#scan .shortlist-actions label {flex: 1 1 13rem;max-width: 22rem}
+#scan .shortlist-actions [aria-pressed="false"] {background: #21333f}
+#swing-table {margin-top: 12px}
+#swing-table td:nth-child(n+3):nth-child(-n+6) {font-variant-numeric: tabular-nums}

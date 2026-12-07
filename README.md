@@ -128,8 +128,8 @@ The dashboard does not transmit imported CSVs or place orders.
 
 ## Automatic post-close build
 
-The `Refresh NSE swing dashboard` workflow runs daily at 17:30 and 18:30 IST
-once it is on GitHub's default `main` branch. GitHub may start scheduled
+The `Refresh NSE swing dashboard` workflow checks daily at 17:37, 18:37 and 19:37 IST
+on GitHub's default `main` branch. Runs before the regular close preserve the last snapshot. The scanner validates the roster from Nifty Indices and falls back to the official NSE Archives URL when needed. GitHub may start scheduled
 runs later. It checks for the current final NSE cash and index files, keeps
 the existing dashboard when the exchange has no final file, and commits
 only an updated `public/snapshot.json`. The workflow can also be started from
