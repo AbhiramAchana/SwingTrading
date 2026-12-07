@@ -205,6 +205,18 @@ blocking. Configured download or validation failures leave the prior snapshot
 in place. Restrict the event source to information that may appear in a public
 snapshot. Leave the configuration blank if no verified feed is available.
 
+CI uses the bundled `data/verified-nse-actions.csv` when the action URL is
+unset. This is a versioned set of 476 split and bonus factors checked against
+official NSE announcements and cash bhavcopies through December 4, 2026.
+New actions require an updated verified file or a configured feed.
+
+The Leading contractions shortlist filters baseline plans to pullbacks and
+tight consolidations with nonnegative industry relative strength. In Trade
+plan, the uncapped EMA20 option saves the exit policy with the paper position.
+The paper book still records exits manually. Delivery Focus pullback sizing
+uses the lower of the reversal candle low and the daily plan stop before
+applying the existing ATR buffer.
+
 The paper book uses a newer compatible NSE daily close when available, including
 for Nifty 500 holdings that dropped out of the shortlist. The price basis
 must reach the entry or the last manually reconciled mark. The book shows the

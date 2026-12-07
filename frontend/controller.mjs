@@ -148,7 +148,12 @@ export function mountDesk(root, data, present) {
     else if (account.scale===0) reason = 'The paper-account drawdown limit pauses new entries.';
     else if (scale===0) reason = 'The experimental regime gate blocks new risk.';
     const mode=el('exit-mode').value;
-    el('exit-detail').textContent = mode==='fixed' ? 'Fixed exit: close the full position at T2, invalidation, or session 10. T1 is a checkpoint.' : 'Hybrid exit: partial at T1, then exit the remainder at T2, a stop, a next-open EMA trail, or session 20.';
+    const runner=mode==='close-ema20';
+    const armPrice=entry+1.25*loss;
+    const exitNote=runner
+      ? 'Keep the initial stop until a daily close reaches '+money(armPrice)+' (+1.25R). Then protect fee-adjusted breakeven and exit at the next open after a close below EMA20. Time limit is 10 sessions unarmed or 60 sessions armed, measured from entry.'
+      : '';
+    el('exit-detail').textContent = runner ? exitNote : mode==='fixed' ? 'Fixed exit: close the full position at T2, invalidation, or session 10. T1 is a checkpoint.' : 'Hybrid exit: partial at T1, then exit the remainder at T2, a stop, a next-open EMA trail, or session 20.';
     el('track').disabled=true;
     el('track').textContent='Track simulated position';
     el('untrack').disabled=!tracked[r.ticker]||Boolean(tracked[r.ticker].confirmed);
@@ -161,10 +166,13 @@ export function mountDesk(root, data, present) {
     const shares = Math.max(0,Math.floor(Math.min((riskBudget-dp)/lossPerShare,account.cash/(entry*(1+rate/2)))));
     const stopRisk=shares*lossPerShare+(shares?dp:0);
     const pnl=(target, quantity)=>quantity*(target-entry-(entry+target)*rate/2)-(quantity?dp:0);
-    el('pnl').textContent = quantity(shares,'share')+' · T1 '+money(t1)+' · T2 '+money(t2)+' · '+num(rr)+'R gross at T1 · Net all-out T1 '+money(pnl(t1,shares))+' · Net all-out T2 '+money(pnl(t2,shares))+(mode==='hybrid' && shares>=2?' · Net half T1 / half T2 '+money(pnl(t1,Math.floor(shares/2))+pnl(t2,Math.ceil(shares/2))):'')+' · Modeled stop loss '+money(stopRisk)+'. Gaps may increase the loss.';
+    const breakeven=(shares*entry*(1+rate/2)+dp)/(shares*(1-rate/2));
+    el('pnl').textContent = runner
+      ? quantity(shares,'share')+' | Modeled stop loss '+money(stopRisk)+(shares?' | Fee-adjusted breakeven '+money(breakeven):'')+' | Gaps may increase the loss.'
+      : quantity(shares,'share')+' · T1 '+money(t1)+' · T2 '+money(t2)+' · '+num(rr)+'R gross at T1 · Net all-out T1 '+money(pnl(t1,shares))+' · Net all-out T2 '+money(pnl(t2,shares))+(mode==='hybrid' && shares>=2?' · Net half T1 / half T2 '+money(pnl(t1,Math.floor(shares/2))+pnl(t2,Math.ceil(shares/2))):'')+' · Modeled stop loss '+money(stopRisk)+'. Gaps may increase the loss.';
     const others=Object.entries(tracked).filter(([ticker])=>ticker!==r.ticker).map(([,value])=>value);
     if(!tracked[r.ticker]?.confirmed && shares && others.length<(r.slots || 6) && others.filter(row=>r.industry && row.industry===r.industry).length<2 && others.reduce((sum,row)=>sum+row.risk,0)+stopRisk<=capital*.03){
-      eligible={risk:stopRisk,shares,industry:r.industry,date:data.session,entry,stop:r.stop,target:t1,target2:t2,rate,dp,setup:r.setup,regime:r.regime};
+      eligible={risk:stopRisk,shares,industry:r.industry,date:data.session,entry,stop:r.stop,target:t1,target2:t2,rate,dp,setup:r.setup,regime:r.regime,exitMode:mode};
       el('track').textContent=tracked[r.ticker]?'Update tracked simulation':'Track simulated position';
       el('track').disabled=false;
       el('ticket').hidden=false;
@@ -173,7 +181,7 @@ export function mountDesk(root, data, present) {
         'Buy quantity: '+shares,
         'Entry trigger: '+money(r.trigger)+' · Proposed fill: '+money(entry)+' · Maximum chase: '+money(r.max_chase),
         'Protective stop: '+money(r.stop),
-        'Review levels: T1 '+money(t1)+' · T2 '+money(t2),
+        runner ? exitNote : 'Review levels: T1 '+money(t1)+' · T2 '+money(t2),
         'Estimated stop risk: '+money(stopRisk)
       ].join('\n');
     }
@@ -251,7 +259,8 @@ export function mountDesk(root, data, present) {
     const matchesQuery = new Set(findCompanies(catalog,query,catalog.length).map(row=>row.symbol));
     const industry=el('industry-rs').value;
     const passingIndustry=r=>industry==='all'||(r.sector_rs!=null && (industry==='leading'?r.sector_rs>=0:r.sector_rs<0));
-    const matching = data.candidates.filter(r => passingIndustry(r) && ['setup','status','quality'].every(k => el(k).value === 'All' || el(k).value === r[k]) && (!query || matchesQuery.has(r.ticker) || r.ticker.includes(query)));
+    const matching = data.candidates.filter(r => passingIndustry(r) && ['setup','status','quality'].every(k => el(k).value === 'All' || el(k).value === r[k] ||
+      (k==='setup' && el(k).value==='Contractions' && ['Pullback','Tight consolidation'].includes(r.setup))) && (!query || matchesQuery.has(r.ticker) || r.ticker.includes(query)));
     const sort=el('sort').value;
     for(const button of root.querySelectorAll('[data-sort]')){
       if(button.dataset.sort===sort) button.parentElement.setAttribute('aria-sort',ascending?'ascending':'descending');
@@ -263,6 +272,7 @@ export function mountDesk(root, data, present) {
     const pages=Math.max(1,Math.ceil(matching.length/pageSize));
     page=Math.min(page,pages-1);
     const ready=data.candidates.filter(r=>r.quality==='Plan ready').length;
+    el('contractions-only').setAttribute('aria-pressed', String(el('setup').value==='Contractions' && industry==='leading' && el('quality').value==='Plan ready'));
     el('ready-only').setAttribute('aria-pressed', String(el('quality').value==='Plan ready'));
     el('filter-state').textContent = el('quality').value === 'Plan ready'
       ? matching.length + ' matching trade plans'
@@ -288,6 +298,13 @@ export function mountDesk(root, data, present) {
   }
   listen(el('reset-filters'),'click',()=>resetFilters());
   listen(el('ready-only'),'click',()=>resetFilters('Plan ready'));
+  listen(el('contractions-only'),'click',()=>{
+    el('setup').value='Contractions';
+    el('quality').value='Plan ready';
+    el('industry-rs').value='leading';
+    page=0;
+    render();
+  });
   ['capital','risk-pct','cost','fill','dp','exit-mode'].forEach(id => el(id).addEventListener('input',size));
   let intradayRows;
   let pendingBars;

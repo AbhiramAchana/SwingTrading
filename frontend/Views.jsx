@@ -21,6 +21,7 @@ export function SwingScan() {
         <div className="controls shortlist-actions">
           <label>Stock <input id="search" type="search" placeholder="Search name or symbol" /></label>
           <button id="ready-only" type="button" className="primary" aria-pressed="true">Plan ready</button>
+          <button id="contractions-only" type="button" aria-pressed="false">Leading contractions</button>
           <button id="reset-filters" type="button">All setups</button>
         </div>
         <Disclosure label="More filters">
@@ -29,6 +30,7 @@ export function SwingScan() {
             Setup{" "}
             <select id="setup">
               <option>All</option>
+              <option>Contractions</option>
               <option>Breakout</option>
               <option>Pullback</option>
               <option>Tight consolidation</option>
@@ -173,6 +175,7 @@ export function TradePlan() {
             <select id="exit-mode">
               <option value="fixed">Fixed target + day 10</option>
               <option value="hybrid">Partial T1 + EMA trail</option>
+              <option value="close-ema20">Uncapped EMA20 (close-confirmed breakeven)</option>
             </select>
           </label>
         </div>
