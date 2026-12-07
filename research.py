@@ -8,6 +8,7 @@ from pathlib import Path
 
 VARIANTS = (
     ("baseline", "baseline", None, None),
+    ("swing-v1", "swing-v1", None, None),
     ("risk-off-block", "baseline", "--risk-off-only", None),
     ("industry-rs", "baseline", None, "0"),
     ("v2", "leadership", "--risk-off-only", "0"),

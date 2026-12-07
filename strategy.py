@@ -26,11 +26,21 @@ def wilder_atr(rows, length=14):
 def market_context(sessions, histories, industries):
     breadth = [0, 0, 0, 0]
     sectors = defaultdict(list)
+    above200 = tested200 = advances = declines = yearly_highs = yearly_lows = tested252 = 0
     for symbol, rows in histories.items():
         if len(rows) < 50:
             continue
         close = [r[3] for r in rows]
         breadth[0] += 1
+        advances += close[-1] > close[-2]
+        declines += close[-1] < close[-2]
+        if len(rows) >= 200:
+            tested200 += 1
+            above200 += close[-1] > mean(close[-200:])
+        if len(rows) >= 252:
+            tested252 += 1
+            yearly_highs += rows[-1][1] > max(r[1] for r in rows[-252:-1])
+            yearly_lows += rows[-1][2] < min(r[2] for r in rows[-252:-1])
         breadth[1] += close[-1] > ema(close, 20)
         breadth[2] += close[-1] > ema(close, 50)
         breadth[3] += int(rows[-1][1] > max(r[1] for r in rows[-21:-1])) - int(
@@ -43,6 +53,9 @@ def market_context(sessions, histories, industries):
     count = breadth[0]
     result = {"coverage": count, "breadth20": breadth[1]/count if count else None,
               "breadth50": breadth[2]/count if count else None,
+              "breadth200": above200/tested200 if tested200 else None, "coverage200":tested200,
+              "advances":advances,"declines":declines,"new_52w_highs":yearly_highs if tested252 else None,
+              "new_52w_lows":yearly_lows if tested252 else None,"coverage252":tested252,
               "net_high_low": breadth[3]/count if count else None,
               "nifty": nifty[-1], "midcap": mid[-1], "vix": vix[-1],
               "regime": "Unknown", "risk_scale": 1,
@@ -131,6 +144,72 @@ def experimental(symbol, industry, rows, benchmark, turnover, rules, sector_rs=N
         "resistance":resistance,"rr":rr,"risk":risk,"atr":atr,"quality":quality,"rs":rel20*100,
         "rs60":rel60*100 if rel60 is not None else None,"volume":vr,"turnover":median_turnover,
         "sector_rs":sector_rs,"score":(status!="Extended",quality=="Plan ready",rr,sector_rs or 0,rel20,vr)}
+
+
+def review_plan(plan, rows):
+    """Explain ranking and flag setups using only completed regular sessions."""
+    day, high, low, close, volume, opening, _ = rows[-1]
+    prior = rows[-2][3]
+    trigger, atr = plan["trigger"], plan["atr"]
+    entry = max(trigger, close)
+    stop = min(min(bar[2] for bar in rows[-5:]), trigger - 1.25 * atr)
+    risk = entry - stop
+    if stop <= 0 or risk <= 0:
+        return None
+    closes = [bar[3] for bar in rows]
+    candidates = [(bar[1], "Prior swing high") for i, bar in enumerate(rows[2:-2], 2)
+                  if bar[1] > entry and bar[1] == max(r[1] for r in rows[i-2:i+3])]
+    later_high = high
+    for previous, bar in zip(reversed(rows[:-1]), reversed(rows[1:])):
+        if previous[2] > max(later_high, entry):
+            candidates.append((previous[2], "Unfilled down-gap"))
+        later_high = max(later_high, previous[1])
+    high252 = max(bar[1] for bar in rows[-252:]) if len(rows) >= 252 else None
+    if high252 is not None and high252 > entry:
+        candidates.append((high252, "52-week high"))
+    resistance, source = min(candidates, default=(None, None))
+    room_r = (resistance - entry) / risk if resistance is not None else None
+    volume_ratio = plan["volume"]
+    range_position = (close - low) / (high - low) if high > low else .5
+    typical_volume = median(bar[4] for bar in rows[-31:-6])
+    turnover = mean(bar[6] for bar in rows[-21:-1])
+    warning_checks = {
+        "Failed pivot test": high >= trigger > close and volume_ratio >= 1.5 and range_position < .55,
+        "Heavy-volume pullback selling": plan["setup"] == "Pullback" and close < prior and volume_ratio >= 1.3,
+        "Recent volume shock": typical_volume > 0 and any(bar[4] >= 8 * typical_volume for bar in rows[-6:]),
+        "Stop wider than 3 ATR": risk > 3 * atr,
+        "Extended above EMA20": close > ema(closes, 20) * 1.07,
+        "Trading liquidity below floor": turnover < plan["turnover_floor"],
+    }
+    warnings = [name for name, active in warning_checks.items() if active]
+    rate, dp = .0035, 20
+    example_shares = max(1, int(20_000 / entry))
+    estimated_risk = risk + (entry + stop) * rate / 2 + dp / example_shares
+    net_room = ((resistance - entry) - (entry + resistance) * rate / 2 - dp / example_shares) / estimated_risk if resistance else None
+    rr = min(1.5, room_r) if room_r is not None else 1.5
+    points = {
+        "relative_strength": min(35, max(0, round(plan["rs"] * 3))),
+        "industry_strength": min(15, max(0, round(7 + (plan.get("sector_rs") or 0) * 100))),
+        "volume": min(20, max(0, round(12 * (volume_ratio if plan["setup"] == "Breakout" else 2 - volume_ratio)))),
+        "candle": round(15 * range_position),
+        "resistance_room": min(15, max(0, round(net_room * 6))) if net_room is not None else 0,
+    }
+    total = sum(points.values())
+    grade = "C" if warnings or plan["status"] == "Extended" or (net_room is not None and net_room < 1.5) else "A" if total >= 65 else "B"
+    quality = ("Extended" if plan["status"] == "Extended" else "Review" if warnings else
+               "Wait for room" if net_room is not None and net_room < 1.5 else "Plan ready")
+    plan.update(entry=entry, stop=stop, risk=risk, target=entry+rr*risk, target2=entry+2.5*risk,
+                rr=rr, resistance=resistance, resistance_source=source, resistance_r=room_r,
+                resistance_net_r=net_room, resistance_cost_assumptions={"round_trip_pct":.35,"sell_dp_rupees":20,"example_shares":example_shares}, grade=grade, points=points, rank_points=total, warnings=warnings,
+                quality=quality, turnover=turnover, max_position_value=turnover*.01,
+                score=(quality=="Plan ready", grade=="A", total, round(rr,2), round(plan["rs"],2)),
+                diagnostics={"ema20":ema(closes,20), "ema50":ema(closes,50),
+                             "high_52w":high252, "below_high_52w_pct":100*(1-close/high252) if high252 else None,
+                             "range_5d_pct":100*(max(r[1] for r in rows[-5:])-min(r[2] for r in rows[-5:]))/close,
+                             "adr20_pct":mean(100*(r[1]-r[2])/r[3] for r in rows[-20:]),
+                             "volume_5d_dryup":mean(r[4] for r in rows[-5:])/typical_volume if typical_volume else None,
+                             "delivery_pct":None})
+    return plan
 
 
 def corporate_actions(path):

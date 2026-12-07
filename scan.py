@@ -22,6 +22,8 @@ IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 CONSTITUENTS = "https://www.niftyindices.com/IndexConstituent/ind_nifty500list.csv"
 CONSTITUENTS_ARCHIVE = "https://archives.nseindia.com/content/indices/ind_nifty500list.csv"
 BENCHMARK = "^NSEI"
+# NSE CMTR/76941 announced the shortened Muhurat session.
+SPECIAL_SESSIONS = {"2026-11-08"}
 
 
 def fetch(url):
@@ -181,9 +183,30 @@ def scan(args):
     while args.source == "yahoo" and cutoff.weekday() >= 5:
         cutoff -= dt.timedelta(days=1)
     sessions = None
+    revised = args.rules == "swing-v1"
     if args.source == "nse":
         required = (253 if args.rules in ("leadership","leadership-wide","leader-baseline") else 61) + args.backtest_sessions
-        sessions = nse.read_history(cutoff, args.history_dir, required, args.session_calendar) if args.history_dir else nse.history(cutoff, CACHE / "nse", required)
+        if revised:
+            required = 253 + args.backtest_sessions + 1
+        if args.history_dir:
+            sessions = nse.read_history(cutoff, args.history_dir, required, args.session_calendar)
+        elif revised:
+            cache = CACHE / "nse"
+            short_count = 62 + args.backtest_sessions
+            for count in (required, short_count):
+                try:
+                    cached = nse.read_history(cutoff, cache, count)
+                except ValueError:
+                    continue
+                if cached[-1][0] == cutoff.isoformat():
+                    sessions = cached
+                    break
+            if sessions is None:
+                sessions = nse.history(cutoff, cache, short_count)
+            if len(sessions) < required:
+                print("Extended NSE history unavailable. Longer-horizon diagnostics may be missing.", flush=True)
+        else:
+            sessions = nse.history(cutoff, CACHE / "nse", required)
         benchmark = [[day, *data["index"], 0] for day, data in sessions]
     else:
         benchmark = bars(BENCHMARK, cutoff.isoformat())
@@ -222,19 +245,27 @@ def scan(args):
         print(f"Corporate-action factors unavailable: {error}. Continuing with price-basis checks.", flush=True)
         adjustments = {}
     strict = args.rules in ("tight","leadership","leadership-wide")
-    history_size = 252 if args.rules in ("leadership","leadership-wide","leader-baseline") else 60
+    history_size = 253 if revised else 252 if args.rules in ("leadership","leadership-wide","leader-baseline") else 60
     amount = args.min_turnover * 10_000_000
     exclusions = {}
     screening_flags = {}
 
     def screening(window, index):
         current = roster_on(index[-1][0])
+        if revised:
+            if index[-1][0] in SPECIAL_SESSIONS:
+                return [], None
+            index = [bar for bar in index if bar[0] not in SPECIAL_SESSIONS]
         members = list(current)[:args.limit] if args.limit else list(current)
         def evaluate(symbol):
             if window:
                 status, rows = nse.stock_history(symbol, window, history_size, strict, adjustments)
+                if revised and status != "screened":
+                    status, rows = nse.stock_history(symbol, window, 61, strict, adjustments)
                 if status != "screened":
                     return status, []
+                if revised:
+                    rows = [bar for bar in rows if bar[0] not in SPECIAL_SESSIONS]
                 return status, rows
             try:
                 return "screened", bars(symbol + ".NS", session)
@@ -246,7 +277,8 @@ def scan(args):
             with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
                 entries = dict(zip(members, pool.map(evaluate, members)))
         histories = {s: rows for s,(status,rows) in entries.items() if status == "screened"}
-        context = strategy.market_context(window, histories, current) if window else None
+        context_window = [record for record in window if not revised or record[0] not in SPECIAL_SESSIONS] if window else None
+        context = strategy.market_context(context_window, histories, current) if context_window else None
         screen_date = index[-1][0]
         screened = []
         for symbol, (status, rows) in entries.items():
@@ -278,17 +310,21 @@ def scan(args):
                             data = None
                     if data and context:
                         data["sector_rs"] = context["sector_rs"].get(current[symbol])
+            if data and revised:
+                data["turnover_floor"] = amount
+                data = strategy.review_plan(data, rows)
             if data and args.sector_floor is not None:
                 sector_strength = data.get("sector_rs")
                 if sector_strength is None or sector_strength*100 < args.sector_floor:
                     status, data = "sector leadership", None
             if data:
                 if index[-1][0] == session and window:
-                    data["daily_chart"] = [row[:6] for row in rows[-60:]]
+                    data["daily_chart"] = [dict(zip(("date","high","low","close","volume","open"), row[:6])) for row in rows[-60:]]
                 data["max_chase"] = data["trigger"] + .35*data["atr"]
                 data["flags"] = applicable
                 data["regime"] = context["regime"] if context else "Unknown"
-                data["risk_scale"] = context["risk_scale"] if args.regime_gate and context and context["regime"] != "Unknown" else (0 if args.regime_gate else 1)
+                gated = args.regime_gate or revised
+                data["risk_scale"] = context["risk_scale"] if gated and context and context["regime"] != "Unknown" else (0 if gated else 1)
                 if args.risk_off_only and data["regime"] in ("Risk-off", "Unknown"):
                     data["risk_scale"] = 0
                 data["slots"] = 3 if data["risk_scale"] == .5 else 6
@@ -296,6 +332,12 @@ def scan(args):
         return screened, context
 
     screened, context = screening(sessions, benchmark)
+    deliveries = {}
+    if revised and not args.history_dir:
+        try:
+            deliveries = nse.delivery_percentages(session)
+        except (OSError, ValueError, csv.Error) as error:
+            print(f"NSE deliverable report unavailable: {error}", flush=True)
     coverage = dict.fromkeys(("screened","stale","short history","unavailable","no NSE bar",
         "price-basis review","non-EQ series","tradeability filter","event or surveillance","sector leadership"),0)
     candidates = []
@@ -347,15 +389,57 @@ def scan(args):
                 raise
             replay_error = str(error)
             print(f"Historical replay unavailable: {error}", flush=True)
-    candidates.sort(key=lambda row: row["score"], reverse=True)
+    candidates.sort(key=lambda row: (-int(row["score"][0]), -int(row["score"][1]),
+                                     *(-round(part, 2) for part in row["score"][2:]), row["ticker"]))
+    if revised and sessions:
+        regular_index = [bar for bar in benchmark if bar[0] not in SPECIAL_SESSIONS]
+        rank_metrics = {}
+        for span in (63,126,252):
+            if len(regular_index) <= span:
+                continue
+            reference = regular_index[-span-1]
+            closes = next(data["securities"] for day,data in sessions if day == reference[0])
+            benchmark_return = regular_index[-1][3]/reference[3]-1
+            ranked = []
+            for symbol in current_roster:
+                status, series = nse.stock_history(symbol, sessions, min(len(sessions), span+4), False, adjustments)
+                if status != "screened" or symbol not in closes:
+                    continue
+                prior = next((bar[3] for bar in series if bar[0] == reference[0]), None)
+                if prior:
+                    ranked.append((series[-1][3]/prior-1-benchmark_return,symbol))
+            ranked.sort()
+            lower = 0
+            while lower < len(ranked):
+                upper = lower+1
+                while upper < len(ranked) and ranked[upper][0] == ranked[lower][0]:
+                    upper += 1
+                for relative, symbol in ranked[lower:upper]:
+                    percentile = 100*(lower+upper-1)/2/max(1,len(ranked)-1)
+                    rank_metrics.setdefault(symbol,{})[str(span)] = {
+                        "relative_pp": round(100*relative,2), "percentile": round(percentile,1), "coverage": len(ranked)}
+                lower = upper
+    else:
+        rank_metrics = {}
+    for candidate in candidates:
+        if revised:
+            candidate["diagnostics"]["delivery_pct"] = deliveries.get(candidate["ticker"])
+            candidate["relative_strength_windows"] = rank_metrics.get(candidate["ticker"], {})
+        candidate["rs_pp"] = candidate["rs"]
+        candidate["industry_rs_pp"] = None if candidate.get("sector_rs") is None else candidate["sector_rs"] * 100
+        for field in ("entry","stop","trigger","target","target2","close","risk","atr","max_chase","resistance","rr",
+                      "rs_pp","industry_rs_pp","resistance_r","resistance_net_r","volume"):
+            if isinstance(candidate.get(field), (int, float)):
+                candidate[field] = round(candidate[field], 2)
     return {
         **({"replay_plans": replay_plans} if replay_plans is not None else {}),
+        "schema_version": 2, "delivery_loaded": bool(deliveries), "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "session": session, "expected_date": cutoff.isoformat(),
         "universe": len(current_roster), "attempted": len(watchlist), "coverage": coverage,
         "min_turnover": args.min_turnover, "candidates": candidates,
         "exclusions": exclusions, "screening_flags": screening_flags, "context": context, "rules": args.rules,
         "flags_loaded": bool(args.risk_flags), "nse_earnings_loaded": earnings_loaded, "nse_t2t_loaded": args.nse_earnings, "nse_surveillance_loaded": sorted(surveillance), "backtest": experiments, "replay_error": replay_error,
-        "regime_gate": args.regime_gate or args.risk_off_only, "risk_off_only": args.risk_off_only, "adjustments_loaded": bool(adjustments),
+        "regime_gate": args.regime_gate or args.risk_off_only or revised, "risk_off_only": args.risk_off_only, "adjustments_loaded": bool(adjustments),
         "adjustments_latest_ex_date": max((day for _,day in adjustments if day <= session), default=None),
         "constituents": "Dated constituent archive" if args.roster_dir else "User-supplied CSV" if args.constituents else "Nifty Indices",
         "point_in_time_roster": bool(args.roster_dir),
@@ -392,7 +476,7 @@ def main():
     parser.add_argument("--json-only", action="store_true", help="Skip HTML generation; requires --result-json")
     parser.add_argument("--report-name", default="Latest scan.html", help="Local HTML output filename")
     parser.add_argument("--publish-dir", type=pathlib.Path, help="Write an index.html snapshot for static hosting")
-    parser.add_argument("--rules", choices=("baseline","tight","leader-baseline","leadership","leadership-wide"), default="baseline")
+    parser.add_argument("--rules", choices=("baseline","swing-v1","tight","leader-baseline","leadership","leadership-wide"), default="baseline")
     parser.add_argument("--sector-floor", type=float, help="Optional minimum industry-proxy 20-day RS versus Nifty 50, in percentage points")
     parser.add_argument("--risk-off-only", action="store_true", help="Block Risk-off or unknown regimes without reducing Choppy sizing")
     parser.add_argument("--regime-gate", action="store_true", help="Apply experimental market-regime sizing")

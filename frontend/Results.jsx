@@ -25,6 +25,8 @@ export function ScanRows({ rows, names, onPlan }) {
         </td>
         <td data-label="Setup">
           {row.setup}
+          <span className="stock-name">{row.status==='Triggered'?'Review next open':row.status==='Watch'?'Await trigger':row.status}</span>
+          {row.grade && <span className="stock-name">Grade {row.grade} | {row.rank_points}/100</span>}
           {row.quality !== "Plan ready" && <span className="stock-name">{row.quality}</span>}
         </td>
         <td data-label="Entry">{money(row.trigger)}</td>
@@ -255,7 +257,6 @@ export function PaperPositions({
         row.rate != null &&
         (row.confirmed ? (
           <PositionForm
-            key={row.shares + ":" + (mark?.price ?? "")}
             {...{ ticker, row, mark, onUpdate }}
           />
         ) : (
@@ -278,7 +279,7 @@ export function PaperPositions({
 export function JournalRows({ rows, onSettle }) {
   return rows.map((row, index) => (
     <li key={rows.length - index}>
-      {row.date} · {row.symbol} · {row.mode} · {quantity(row.shares, "share")} · Entry{" "}
+      {row.date} · {row.symbol} · {row.mode==='mis'?'Intraday':row.mode} · {quantity(row.shares, "share")} · Entry{" "}
       {money(row.entry)} · Exit {money(row.exit)} · Net {money(row.pnl)} ·{" "}
       {number(row.r)}R
       {row.plannedEntry != null &&

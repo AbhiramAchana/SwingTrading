@@ -37,6 +37,24 @@ class SwingDeskTests(unittest.TestCase):
                 merge_verified(path, [("NEW", day, .5, "NSE")])
             self.assertEqual(path.read_bytes(), verified)
 
+    def test_delivery_report_rejects_stale_data(self):
+        payload = b"SYMBOL, SERIES, DATE1, DELIV_PER\nTEST, EQ, 07-Dec-2026, 61.25\n"
+        self.assertEqual(nse.delivery_percentages("2026-12-07", payload), {"TEST":61.25})
+        with self.assertRaisesRegex(ValueError, "different session"):
+            nse.delivery_percentages("2026-12-08", payload)
+
+    def test_plan_review_widens_stop_and_blocks_failed_retest(self):
+        rows = [[f"2026-11-{day:02}", 104, 97, 101, 100, 99, 1e9] for day in range(1, 30)]
+        rows.append(["2026-11-30", 105, 98, 99, 200, 103, 1e9])
+        candidate = {"trigger":105, "atr":8, "volume":2, "rs":3, "sector_rs":.01,
+                     "status":"Watch","setup":"Pullback","turnover_floor":1e8}
+        result = strategy.review_plan(candidate, rows)
+        self.assertEqual(result["quality"], "Review")
+        self.assertIn("Failed pivot test", result["warnings"])
+        self.assertIn("Heavy-volume pullback selling", result["warnings"])
+        self.assertGreaterEqual(result["risk"], 10)
+        self.assertEqual(result["max_position_value"], 1e7)
+
     def test_constituent_fallback_validates_official_archive(self):
         from scan import CONSTITUENTS, CONSTITUENTS_ARCHIVE, constituent_catalog
         rows = ["Company Name,Industry,Symbol"] + [f"Company {i},Sector,S{i}" for i in range(500)]
