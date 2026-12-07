@@ -19,6 +19,15 @@ def session(day, price):
 
 
 class SwingDeskTests(unittest.TestCase):
+    def test_constituent_fallback_validates_official_archive(self):
+        from scan import CONSTITUENTS, CONSTITUENTS_ARCHIVE, constituent_catalog
+        rows = ["Company Name,Industry,Symbol"] + [f"Company {i},Sector,S{i}" for i in range(500)]
+        archive = "\n".join(rows).encode()
+        with patch("scan.fetch", side_effect=[b"<html>Unavailable</html>", archive]) as fetch:
+            catalog = constituent_catalog(None)
+        self.assertEqual(len(catalog), 500)
+        self.assertEqual([call.args[0] for call in fetch.call_args_list], [CONSTITUENTS, CONSTITUENTS_ARCHIVE])
+
     def test_breakout_fill_respects_next_open_and_max_chase(self):
         self.assertEqual(backtest.fill_price(bar(102, 105, 100, 103), 101, 103), 102)
         self.assertIsNone(backtest.fill_price(bar(104, 106, 100, 105), 101, 103))

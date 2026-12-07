@@ -13,21 +13,18 @@ export function SwingScan() {
   return (
     <section id="scan" data-view>
       <header>
-        <h1>Swing scan</h1>
+        <h1>Swing shortlist</h1>
         <p id="source" role="status"></p>
       </header>
-      <div id="metrics" className="metrics"></div>
-      <section className="panel" id="market">
-        <h2>Market context</h2>
-        <p id="market-summary"></p>
-        <p id="market-detail"></p>
-      </section>
-      <Disclosure label="Excluded symbols and data coverage" className="panel">
-        <div id="exclusions"></div>
-      </Disclosure>
       <div className="panel">
-        <h2>Ranked setups</h2>
-        <div className="controls">
+        <h2>Trade plans</h2>
+        <div className="controls shortlist-actions">
+          <label>Stock <input id="search" type="search" placeholder="Search name or symbol" /></label>
+          <button id="ready-only" type="button" className="primary" aria-pressed="true">Plan ready</button>
+          <button id="reset-filters" type="button">All setups</button>
+        </div>
+        <Disclosure label="More filters">
+          <div className="controls">
           <label>
             Setup{" "}
             <select id="setup">
@@ -48,7 +45,7 @@ export function SwingScan() {
           </label>
           <label>
             Plan{" "}
-            <select id="quality">
+            <select id="quality" defaultValue="Plan ready">
               <option>All</option>
               <option>Plan ready</option>
               <option>Wait for room</option>
@@ -78,70 +75,18 @@ export function SwingScan() {
               <option value="lagging">Below Nifty 50</option>
             </select>
           </label>
-          <label>
-            Stock{" "}
-            <input
-              id="search"
-              type="search"
-              placeholder="Search name or symbol"
-            />
-          </label>
-          <button id="ready-only" type="button">
-            Show Plan ready
-          </button>
-          <button id="reset-filters" type="button">
-            Reset filters
-          </button>
-        </div>
+          </div>
+        </Disclosure>
         <div className="scroller card-table" id="swing-table">
           <table>
             <thead>
               <tr>
                 <th>Stock</th>
                 <th>Setup</th>
-                <th>Status</th>
-                <th>Plan</th>
-                <th>
-                  <button
-                    className="sort-heading"
-                    type="button"
-                    data-sort="close"
-                  >
-                    Close ₹
-                  </button>
-                </th>
-                <th>
-                  <button
-                    className="sort-heading"
-                    type="button"
-                    data-sort="trigger"
-                  >
-                    Trigger ₹
-                  </button>
-                </th>
-                <th>
-                  <button
-                    className="sort-heading"
-                    type="button"
-                    data-sort="stop"
-                  >
-                    Stop ₹
-                  </button>
-                </th>
-                <th>
-                  <button
-                    className="sort-heading"
-                    type="button"
-                    data-sort="target"
-                  >
-                    T1 ₹
-                  </button>
-                </th>
-                <th>
-                  <button className="sort-heading" type="button" data-sort="rr">
-                    T1 R:R
-                  </button>
-                </th>
+                <th>Entry</th>
+                <th>Stop</th>
+                <th>Target 1</th>
+                <th>Reward / risk</th>
                 <th>Action</th>
               </tr>
             </thead>
@@ -160,6 +105,18 @@ export function SwingScan() {
           </button>
         </div>
       </div>
+      <Disclosure label="Market context and scan coverage" className="panel">
+      <div id="metrics" className="metrics"></div>
+      <section id="market">
+        <h2>Market context</h2>
+        <p id="scan-coverage"></p>
+        <p id="market-summary"></p>
+        <p id="market-detail"></p>
+      </section>
+      <Disclosure label="Excluded symbols">
+        <div id="exclusions"></div>
+      </Disclosure>
+      </Disclosure>
     </section>
   );
 }
