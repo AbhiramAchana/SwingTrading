@@ -35,32 +35,49 @@ jobs:
           NSE_VERIFIED_EVENT_CSV_URL: ${{ secrets.NSE_VERIFIED_EVENT_CSV_URL }}
         shell: bash
         run: |
-          session=$(TZ=Asia/Kolkata date +%F)
-          if [[ "$(TZ=Asia/Kolkata date +%H%M)" < "1530" ]]; then
-            echo "Skipping before the regular NSE close. No snapshot was changed." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
+          cutoff=$(TZ=Asia/Kolkata date +%F)
+          if [[ "$(TZ=Asia/Kolkata date +%H%M)" < "1600" ]]; then
+            cutoff=$(TZ=Asia/Kolkata date -d yesterday +%F)
           fi
-          python - "$session" <<'PY'
+          session=$(python - "$cutoff" <<'PY'
           import datetime
-          import os
+          import json
           import pathlib
           import sys
+          import urllib.error
 
           import nse
 
-          day = datetime.date.fromisoformat(sys.argv[1])
+          cutoff = datetime.date.fromisoformat(sys.argv[1])
+          published = json.loads(pathlib.Path("public/snapshot.json").read_text(encoding="utf-8"))
+          previous = datetime.date.fromisoformat(published["session"])
           cache = pathlib.Path("cache/nse")
           cache.mkdir(parents=True, exist_ok=True)
-          _, snapshot = nse.session_files(day, cache)
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              print("available=" + str(snapshot is not None).lower(), file=output)
-          if snapshot is None:
-              print("No final official file for this session. Keeping the existing dashboard.")
+          # Search newest first and never replace a newer published session.
+          for offset in range(min(7, max(0, (cutoff - previous).days))):
+              day = cutoff - datetime.timedelta(days=offset)
+              try:
+                  session, snapshot = nse.session_files(day, cache)
+              except urllib.error.HTTPError as error:
+                  if error.code not in (404, 410):
+                      raise
+                  continue
+              except ValueError as error:
+                  print(f"Skipping unverified NSE report pair for {day}: {error}", file=sys.stderr)
+                  continue
+              if snapshot is not None:
+                  print(session)
+                  break
+          else:
+              print(f"No newer NSE report pair through {cutoff}. Published session remains {previous}.", file=sys.stderr)
           PY
-          if ! grep -qx 'available=true' "$GITHUB_OUTPUT"; then
-            echo "NSE has no final report pair for $session. Kept the last published session." >> "$GITHUB_STEP_SUMMARY"
+          )
+          if [[ -z "$session" ]]; then
+            echo "Skipped publication. No newer final NSE report pair in the last seven eligible dates." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
-          if grep -qx 'available=true' "$GITHUB_OUTPUT"; then
+          echo "available=true" >> "$GITHUB_OUTPUT"
+          {
             inputs=()
             if [[ -n "$NSE_VERIFIED_EVENT_CSV_URL" ]]; then
               feed_dir=$(mktemp -d)
@@ -70,15 +87,20 @@ jobs:
                 { echo 'Configured event feed could not be downloaded.'; exit 1; }
               inputs+=(--risk-flags "$feed_dir/events.csv" --block-flagged)
             fi
-            python scan.py --no-browser --json-only --result-json public/snapshot.json --require-session "$session" --nse-earnings --nse-surveillance --backtest-sessions 24 --allow-replay-failure --allow-missing-actions --corporate-actions data/verified-nse-actions.csv "${inputs[@]}"
+            scan_date=(--nse-earnings --nse-surveillance)
+            if [[ "$session" != "$cutoff" ]]; then
+              scan_date=(--backtest-end "$session")
+            fi
+            python scan.py --no-browser --json-only --result-json public/snapshot.json --require-session "$session" "${scan_date[@]}" --backtest-sessions 24 --allow-replay-failure --allow-missing-actions --corporate-actions data/verified-nse-actions.csv "${inputs[@]}"
             echo "Validated NSE session $session." >> "$GITHUB_STEP_SUMMARY"
-          fi
+          }
       - name: Push updated dashboard
         id: push
         if: steps.scan.outputs.available == 'true'
         shell: bash
         run: |
           if git diff --quiet -- public/snapshot.json; then
+            echo 'Skipped publication. Snapshot is unchanged.' >> "$GITHUB_STEP_SUMMARY"
             echo 'published=false' >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -89,6 +111,7 @@ jobs:
           git commit -m "Refresh NSE swing dashboard"
           git pull --rebase origin main
           git push origin HEAD:main
+          echo 'Published newer NSE snapshot to main.' >> "$GITHUB_STEP_SUMMARY"
           echo 'published=true' >> "$GITHUB_OUTPUT"
       - name: Trigger linked Vercel project
         if: steps.push.outputs.published == 'true'
