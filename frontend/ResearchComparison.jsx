@@ -62,10 +62,10 @@ export function ResearchComparison() {
     <section className="panel" aria-labelledby="research-comparison-title">
       <h2 id="research-comparison-title">Research comparison</h2>
       <section aria-labelledby="sector-floor-title">
-        <h3 id="sector-floor-title">Why Leading contractions is the default</h3>
+        <h3 id="sector-floor-title">How the sector floor performed</h3>
         <p>1,000 NSE sessions · 24 Nov 2022 to 4 Dec 2026 · Risk-on Stage-2 contractions · Uncapped EMA20 exit with close-confirmed breakeven.</p>
         <ReplayTable label="1,000-session comparison with and without the sector floor" rows={sectorFloorRows} />
-        <p>Requiring industries to match or beat the Nifty 50 improved return by 15.66 percentage points, improved closed-trade expectancy by 0.195R, and lowered max drawdown by 1.46 percentage points. This is why Swing Scan opens on Leading contractions. All setups is still one click away.</p>
+        <p>Requiring industries to match or beat the Nifty 50 improved return by 15.66 percentage points, improved closed-trade expectancy by 0.195R, and lowered max drawdown by 1.46 percentage points. </p>
         <p>Both runs used the same costs, risk limits and current constituent roster. Survivorship bias applies, and the filtered run’s approximate 95% expectancy range crosses zero. Nifty 50 price return was +40.68%.</p>
       </section>
       <section aria-labelledby="recent-sector-floor-title">
@@ -73,7 +73,7 @@ export function ResearchComparison() {
         <p>8 Dec 2025 to 10 Dec 2026 · Same Risk-on Stage-2 rules, EMA20 exit, costs and risk limits. Nifty 50 price return was −1.78%.</p>
         <ReplayTable label="250-session comparison with and without the sector floor" rows={recentSectorFloorRows} />
         <p>The sector floor reduced return by 3.01 percentage points. Closed-trade expectancy was slightly lower, and max drawdown improved by just 0.04 percentage points. Both runs lost money on closed trades. Open positions contributed ₹3,113.96 without the floor and −₹190.23 with it.</p>
-        <p>This shorter window gives weaker support for the default. Both runs use the current constituent roster, and both approximate 95% expectancy ranges cross zero.</p>
+        <p>Swing Scan now opens on Plan ready across industries. Choose Leading contractions to apply the sector floor or All setups to clear the filters. Both runs use the current constituent roster, and both approximate 95% expectancy ranges cross zero.</p>
       </section>
       <p>These dated research runs use the simulator version available when they were recorded. The short replay uses the current simulator and latest published snapshot.</p>
       <div className="controls">
