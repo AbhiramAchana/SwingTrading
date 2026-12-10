@@ -325,10 +325,8 @@ def scan(args):
                 data = None
             if data and stage2 and screen_date == session:
                 review = strategy.review_plan(dict(data, turnover_floor=amount), rows, preserve_stop=True)
-                for field in ("grade", "rank_points", "points", "warnings", "diagnostics", "resistance_r", "resistance_net_r", "resistance_source", "resistance_cost_assumptions"):
+                for field in ("grade", "rank_points", "points", "warnings", "diagnostics", "resistance_r", "resistance_net_r", "resistance_source", "resistance_cost_assumptions", "quality", "score"):
                     data[field] = review[field]
-                if data["quality"] == "Plan ready" and data["warnings"]:
-                    data["quality"] = "Review"
             if data and revised:
                 data["turnover_floor"] = amount
                 data = strategy.review_plan(data, rows)

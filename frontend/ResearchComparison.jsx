@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import {Disclosure} from './Disclosure.jsx';
 import {TradeBreakdown} from './Results.jsx';
 import windows from './research-comparison.json';
 
@@ -65,8 +66,7 @@ export function ResearchComparison() {
         const result = exits[selectedExit];
         if (!result?.by_setup) return null;
         return (
-          <details key={name}>
-            <summary>{labels[name]} trade breakdown</summary>
+          <Disclosure key={name} label={labels[name]+' trade breakdown'}>
             {result.expectancy_iid_95 && (
               <p>Win rate {percent(result.win_rate)} | Avg. win {result.average_win_r?.toFixed(2)}R
                 | Avg. loss {result.average_loss_r?.toFixed(2)}R | Longest losing streak {result.longest_loss_streak}
@@ -76,7 +76,7 @@ export function ResearchComparison() {
             )}
             <TradeBreakdown stats={result.by_setup} title="Closed trades by setup" />
             <TradeBreakdown stats={result.by_reason} title="Closed trades by final exit reason" />
-          </details>
+          </Disclosure>
         );
       })}
       {stage

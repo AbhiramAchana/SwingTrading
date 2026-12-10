@@ -151,7 +151,7 @@ def review_plan(plan, rows, preserve_stop=False):
     day, high, low, close, volume, opening, _ = rows[-1]
     prior = rows[-2][3]
     trigger, atr = plan["trigger"], plan["atr"]
-    entry = max(trigger, close)
+    entry = plan["entry"] if preserve_stop else max(trigger, close)
     stop = plan["stop"] if preserve_stop else min(min(bar[2] for bar in rows[-5:]), trigger - 1.25 * atr)
     risk = entry - stop
     if stop <= 0 or risk <= 0:
@@ -195,7 +195,7 @@ def review_plan(plan, rows, preserve_stop=False):
         "industry_strength": min(15, max(0, round(7 + (plan.get("sector_rs") or 0) * 100))),
         "volume": min(20, max(0, round(12 * (volume_ratio if plan["setup"] == "Breakout" else 2 - volume_ratio)))),
         "candle": round(15 * range_position),
-        "resistance_room": min(15, max(0, round(net_room * 6))) if net_room is not None else 0,
+        "resistance_room": min(15, max(0, round(net_room * 6))) if net_room is not None else 15,
     }
     total = sum(points.values())
     grade = "C" if warnings or plan["status"] == "Extended" or (net_room is not None and net_room < 1.5) else "A" if total >= 65 else "B"
