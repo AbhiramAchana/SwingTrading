@@ -46,7 +46,6 @@ export function SwingScan() {
               <option>Plan ready</option>
               <option>Wait for room</option>
               <option>Review</option>
-              <option>Extended</option>
             </select>
           </label>
           <label>
@@ -576,7 +575,7 @@ export function ScreenRules() {
         </p>
         <p>
           Stage-2 contraction scans show tight consolidations and pullbacks
-          in Risk-on markets. Grades score relative strength, industry
+          in Risk-on markets. The Leading contractions filter limits results to industries matching or beating the Nifty 50. Grades score relative strength, industry
           strength, volume, the latest candle and measured resistance room.
           Review warnings beside the plan before tracking it.
         </p>

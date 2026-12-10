@@ -55,6 +55,20 @@ class SwingDeskTests(unittest.TestCase):
         self.assertGreaterEqual(result["risk"], 10)
         self.assertEqual(result["max_position_value"], 1e7)
 
+    def test_stage2_review_rewards_clear_sky_and_blocks_tight_net_room(self):
+        rows = [[f"2026-11-{day:02}", 104, 97, 101, 100, 99, 1e9] for day in range(1, 30)]
+        candidate = {"trigger":105, "entry":105, "stop":100, "atr":5, "volume":.7,
+                     "rs":8, "sector_rs":.01, "status":"Watch",
+                     "setup":"Tight consolidation", "turnover_floor":1e8}
+        clear = strategy.review_plan(dict(candidate, resistance=None), rows, preserve_stop=True)
+        capped = strategy.review_plan(dict(candidate, resistance=112.5), rows, preserve_stop=True)
+        self.assertEqual(clear["points"]["resistance_room"], 15)
+        self.assertEqual(clear["quality"], "Plan ready")
+        self.assertEqual(clear["stop"], 100)
+        self.assertEqual(capped["quality"], "Wait for room")
+        self.assertEqual(capped["grade"], "C")
+        self.assertGreater(clear["score"], capped["score"])
+
     def test_constituent_fallback_validates_official_archive(self):
         from scan import CONSTITUENTS, CONSTITUENTS_ARCHIVE, constituent_catalog
         rows = ["Company Name,Industry,Symbol"] + [f"Company {i},Sector,S{i}" for i in range(500)]

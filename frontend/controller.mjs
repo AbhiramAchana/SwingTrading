@@ -165,9 +165,14 @@ export function mountDesk(root, data, present) {
     const t1 = r.resistance == null ? entry+1.5*loss : Math.min(entry+1.5*loss, r.resistance);
     const t2 = entry+2.5*loss;
     const rr = loss>0 ? (t1-entry)/loss : 0;
+    const exampleShares=r.resistance_cost_assumptions?.example_shares;
+    const netRoom=r.resistance!=null && exampleShares && loss>0
+      ? (r.resistance-entry-(r.resistance+entry)*rate/2-dp/exampleShares)/
+        (loss+(entry+r.stop)*rate/2+dp/exampleShares)
+      : null;
     let reason = '';
     if (r.warnings?.length) reason = r.warnings.join('. ') + '.';
-    else if (r.quality==='Wait for room') reason = 'Overhead supply limits this plan.';
+    else if (r.quality==='Wait for room' || (netRoom!=null && netRoom<1.5)) reason = 'Overhead supply leaves less than 1.5R after modeled costs.';
     else if (r.status==='Extended' || entry>r.max_chase) reason = 'Extended or above the maximum chase price.';
     else if (entry<r.trigger || loss<=0) reason = 'Proposed fill is below the trigger or fails the stop check.';
     else if (rr<1.25) reason = 'Less than 1.25R of gross room to Target 1 at this fill.';
