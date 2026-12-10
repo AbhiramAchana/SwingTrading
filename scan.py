@@ -183,6 +183,7 @@ def scan(args):
     while args.source == "yahoo" and cutoff.weekday() >= 5:
         cutoff -= dt.timedelta(days=1)
     sessions = None
+    extended_history_available = None
     stage2 = args.rules == "stage2-contraction"
     revised = args.rules == "swing-v1"
     diagnostics = revised or stage2
@@ -193,7 +194,7 @@ def scan(args):
             required = 253 + args.backtest_sessions + 1
         if args.history_dir:
             sessions = nse.read_history(cutoff, args.history_dir, required, args.session_calendar)
-        elif revised:
+        elif diagnostics:
             cache = CACHE / "nse"
             short_count = 62 + args.backtest_sessions
             for count in (required, short_count):
@@ -204,12 +205,19 @@ def scan(args):
                 if cached[-1][0] == cutoff.isoformat():
                     sessions = cached
                     break
+            if stage2 and (sessions is None or len(sessions) < required):
+                try:
+                    sessions = nse.history(cutoff, cache, required)
+                except (OSError, ValueError) as error:
+                    print(f"Stage-2 archive warm-up unavailable: {error}", flush=True)
             if sessions is None:
                 sessions = nse.history(cutoff, cache, short_count)
             if len(sessions) < required:
                 print("Extended NSE history unavailable. Longer-horizon diagnostics may be missing.", flush=True)
         else:
             sessions = nse.history(cutoff, CACHE / "nse", required)
+        if diagnostics:
+            extended_history_available = len(sessions) >= required
         benchmark = [[day, *data["index"], 0] for day, data in sessions]
     else:
         benchmark = bars(BENCHMARK, cutoff.isoformat())
@@ -313,7 +321,7 @@ def scan(args):
                             data = None
                     if data and context:
                         data["sector_rs"] = context["sector_rs"].get(current[symbol])
-            if data and stage2 and (context["regime"] != "Risk-on" or data["setup"] not in ("Pullback", "Tight consolidation")):
+            if data and stage2 and (not extended_history_available or context["regime"] != "Risk-on" or data["setup"] not in ("Pullback", "Tight consolidation")):
                 data = None
             if data and stage2 and screen_date == session:
                 review = strategy.review_plan(dict(data, turnover_floor=amount), rows, preserve_stop=True)
@@ -365,7 +373,9 @@ def scan(args):
     experiments = None
     replay_error = None
     replay_plans = None
-    if args.backtest_sessions:
+    if stage2 and not extended_history_available:
+        replay_error = "Stage-2 archive warm-up is incomplete."
+    if args.backtest_sessions and not replay_error:
         start = len(sessions) - args.backtest_sessions
         signals = {}
         for i in range(start-1,len(sessions)-1):
@@ -453,7 +463,7 @@ def scan(args):
                 candidate[field] = round(candidate[field], 2)
     return {
         **({"replay_plans": replay_plans} if replay_plans is not None else {}),
-        "schema_version": 2, "delivery_loaded": bool(deliveries), "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+        "schema_version": 2, "extended_history_available": extended_history_available, "delivery_loaded": bool(deliveries), "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "session": session, "expected_date": cutoff.isoformat(),
         "universe": len(current_roster), "attempted": len(watchlist), "coverage": coverage,
         "min_turnover": args.min_turnover, "candidates": candidates,

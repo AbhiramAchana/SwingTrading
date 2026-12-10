@@ -354,6 +354,7 @@ export function mountDesk(root, data, present) {
       ? matching.length + ' matching trade plans'
       : ready + ' plan-ready setups in this scan';
     el('empty').textContent = matching.length ? '' :
+      data.rules==='stage2-contraction' && data.extended_history_available===false ? 'Stage-2 plans are paused while the NSE archive warm-up is incomplete.' :
       data.rules==='stage2-contraction' && m?.regime!=='Risk-on' ? 'Stage-2 contractions pause in this market regime.' :
       'No setups match. Use All setups or change the filters.';
     el('swing-table').hidden=!matching.length;
