@@ -53,8 +53,10 @@ jobs:
           previous = datetime.date.fromisoformat(published["session"])
           cache = pathlib.Path("cache/nse")
           cache.mkdir(parents=True, exist_ok=True)
+          # Rebuild the published session once when the scanner model changes.
+          model_changed = published.get("rules") != "stage2-contraction"
           # Search newest first and never replace a newer published session.
-          for offset in range(min(7, max(0, (cutoff - previous).days))):
+          for offset in range(min(7, max(0, (cutoff - previous).days + int(model_changed)))):
               day = cutoff - datetime.timedelta(days=offset)
               try:
                   session, snapshot = nse.session_files(day, cache)
@@ -107,7 +109,7 @@ jobs:
           git commit -m "Refresh NSE swing dashboard"
           git pull --rebase origin main
           git push origin HEAD:main
-          echo 'Published newer NSE snapshot to main.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Published NSE snapshot to main.' >> "$GITHUB_STEP_SUMMARY"
           echo 'published=true' >> "$GITHUB_OUTPUT"
       - name: Trigger linked Vercel project
         if: steps.push.outputs.published == 'true'
