@@ -20,6 +20,32 @@ const labels = {
 };
 const percent = value => (100*value).toFixed(2)+'%';
 
+const sectorFloorRows = [
+  {name:'No sector floor', result:{closed_trades:221, strategy_return:-0.0122643, expectancy_r:-0.0321133, profit_factor:0.9445955, max_drawdown:0.1601391}},
+  {name:'Leading contractions (industry RS ≥ 0)', result:{closed_trades:198, strategy_return:0.1442996, expectancy_r:0.1628798, profit_factor:1.2756859, max_drawdown:0.1455746}},
+];
+
+function ReplayTable({label,rows}) {
+  return (
+  <div className="scroller card-table">
+    <table aria-label={label}>
+      <thead><tr><th>Entry rules</th><th>Closed trades</th><th>Return</th><th>Expectancy</th><th>Profit factor</th><th>Max drawdown</th></tr></thead>
+      <tbody>{rows.map(({name,result})=>{
+        if (!result) return null;
+        return <tr key={name}>
+          <td data-label="Entry rules">{labels[name] ?? name}</td>
+          <td data-label="Closed trades">{result.closed_trades}</td>
+          <td data-label="Return">{percent(result.strategy_return)}</td>
+          <td data-label="Expectancy">{result.expectancy_r==null?'—':result.expectancy_r.toFixed(3)+'R'}</td>
+          <td data-label="Profit factor">{result.profit_factor==null?'—':result.profit_factor.toFixed(2)}</td>
+          <td data-label="Max drawdown">{percent(result.max_drawdown)}</td>
+        </tr>;
+      })}</tbody>
+    </table>
+  </div>
+  );
+}
+
 export function ResearchComparison() {
   const [windowIndex,setWindowIndex]=useState(0);
   const [exit,setExit]=useState('fixed');
@@ -30,6 +56,13 @@ export function ResearchComparison() {
   return (
     <section className="panel" aria-labelledby="research-comparison-title">
       <h2 id="research-comparison-title">Research comparison</h2>
+      <section aria-labelledby="sector-floor-title">
+        <h3 id="sector-floor-title">Why Leading contractions is the default</h3>
+        <p>1,000 NSE sessions · 24 Nov 2022 to 4 Dec 2026 · Risk-on Stage-2 contractions · Uncapped EMA20 exit with close-confirmed breakeven.</p>
+        <ReplayTable label="1,000-session comparison with and without the sector floor" rows={sectorFloorRows} />
+        <p>Requiring industries to match or beat the Nifty 50 improved return by 15.66 percentage points, improved closed-trade expectancy by 0.195R, and lowered max drawdown by 1.46 percentage points. This is why Swing Scan opens on Leading contractions. All setups is still one click away.</p>
+        <p>Both runs used the same costs, risk limits and current constituent roster. Survivorship bias applies, and the filtered run’s approximate 95% expectancy range crosses zero. Nifty 50 price return was +40.68%.</p>
+      </section>
       <p>These dated research runs use the simulator version available when they were recorded. The short replay uses the current simulator and latest published snapshot.</p>
       <div className="controls">
         <label>Replay window
@@ -45,23 +78,7 @@ export function ResearchComparison() {
       </div>
       <p>Nifty 50 price return {percent(window.benchmark_return)} · {window.dated_roster?'Dated constituent rosters':'Single current roster · Survivorship bias applies'}</p>
       <p>These runs do not apply historical earnings and surveillance blackouts.</p>
-      <div className="scroller card-table">
-        <table aria-label="Matched research replay results">
-          <thead><tr><th>Entry rules</th><th>Closed trades</th><th>Return</th><th>Expectancy</th><th>Profit factor</th><th>Max drawdown</th></tr></thead>
-          <tbody>{window.variants.map(({name,exits})=>{
-            const result=exits[selectedExit];
-            if (!result) return null;
-            return <tr key={name}>
-              <td data-label="Entry rules">{labels[name]}</td>
-              <td data-label="Closed trades">{result.closed_trades}</td>
-              <td data-label="Return">{percent(result.strategy_return)}</td>
-              <td data-label="Expectancy">{result.expectancy_r==null?'—':result.expectancy_r.toFixed(3)+'R'}</td>
-              <td data-label="Profit factor">{result.profit_factor==null?'—':result.profit_factor.toFixed(2)}</td>
-              <td data-label="Max drawdown">{percent(result.max_drawdown)}</td>
-            </tr>;
-          })}</tbody>
-        </table>
-      </div>
+      <ReplayTable label="Matched research replay results" rows={window.variants.map(({name,exits})=>({name,result:exits[selectedExit]}))} />
       {window.variants.map(({name, exits}) => {
         const result = exits[selectedExit];
         if (!result?.by_setup) return null;
