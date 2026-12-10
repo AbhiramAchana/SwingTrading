@@ -84,10 +84,12 @@ function drawDeskChart(container, label, bars, overlays, levels) {
 }
 
 function chartEma(bars, period) {
-  let value = bars[0]?.close;
   const weight = 2 / (period + 1);
-  return bars.map(bar => {
-    value += (bar.close-value)*weight;
+  return bars.map((_, index) => {
+    const window = bars.slice(Math.max(0, index + 1 - 3*period), index + 1);
+    if (window.length < period) return null;
+    let value = window.slice(0, period).reduce((sum, bar) => sum + bar.close, 0) / period;
+    for (const bar of window.slice(period)) value += (bar.close - value)*weight;
     return value;
   });
 }

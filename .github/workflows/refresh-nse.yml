@@ -87,11 +87,7 @@ jobs:
                 { echo 'Configured event feed could not be downloaded.'; exit 1; }
               inputs+=(--risk-flags "$feed_dir/events.csv" --block-flagged)
             fi
-            scan_date=(--nse-earnings --nse-surveillance)
-            if [[ "$session" != "$cutoff" ]]; then
-              scan_date=(--backtest-end "$session")
-            fi
-            python scan.py --no-browser --json-only --result-json public/snapshot.json --require-session "$session" "${scan_date[@]}" --backtest-sessions 24 --allow-replay-failure --allow-missing-actions --corporate-actions data/verified-nse-actions.csv "${inputs[@]}"
+            python scan.py --no-browser --json-only --result-json public/snapshot.json --require-session "$session" --live-session "$session" --nse-earnings --nse-surveillance --rules stage2-contraction --backtest-sessions 24 --allow-replay-failure --allow-missing-actions --corporate-actions data/verified-nse-actions.csv "${inputs[@]}"
             echo "Validated NSE session $session." >> "$GITHUB_STEP_SUMMARY"
           }
       - name: Push updated dashboard

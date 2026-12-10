@@ -136,6 +136,10 @@ class SwingDeskTests(unittest.TestCase):
         self.assertEqual(one["trades"][0]["reason"], "T2")
         self.assertAlmostEqual(one["realized_pnl"], 12.5)
         self.assertAlmostEqual(two["realized_pnl"], 20)
+        charged = backtest.simulate(days, {"2026-12-01":[signal]}, mode="hybrid",
+                                    starting_cash=6000, rate=0, dp=20)
+        self.assertEqual(charged["trades"][0]["reason"], "T2")
+        self.assertAlmostEqual(charged["realized_pnl"], 0)
 
     def test_action_may_keep_cum_date_reference_in_ex_date_report(self):
         self.assertTrue(nse.compatible_action_basis(100,100,51,.5))

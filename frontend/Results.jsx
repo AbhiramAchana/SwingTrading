@@ -1,3 +1,4 @@
+import { Disclosure } from "./Disclosure.jsx";
 import { money, quantity } from './format.mjs';
 import { useEffect, useRef, useState } from "react";
 import { drawDeskChart } from "../desk.mjs";
@@ -19,7 +20,7 @@ export function ScanRows({ rows, names, onPlan }) {
   return rows.map((row) => {
     return (
       <tr key={row.ticker}>
-        <td>
+        <td data-label="Stock">
           {row.ticker}
           <span className="stock-name">{names.get(row.ticker)}</span>
         </td>
@@ -27,7 +28,7 @@ export function ScanRows({ rows, names, onPlan }) {
           {row.setup}
           <span className="stock-name">{row.status==='Triggered'?'Review next open':row.status==='Watch'?'Await trigger':row.status}</span>
           {row.grade && <span className="stock-name">Grade {row.grade} | {row.rank_points}/100</span>}
-          {row.quality !== "Plan ready" && <span className="stock-name">{row.quality}</span>}
+          {row.quality !== "Plan ready" && row.quality !== row.status && <span className="stock-name">{row.quality}</span>}
         </td>
         <td data-label="Entry">{money(row.trigger)}</td>
         <td data-label="Stop">{money(row.stop)}</td>
@@ -164,8 +165,7 @@ export function FocusCards({ cards }) {
 function PositionForm({ ticker, row, mark, onUpdate }) {
   const [action, setAction] = useState("mark");
   return (
-    <details>
-      <summary>Update paper position</summary>
+    <Disclosure label="Update paper position">
       <form
         className="controls"
         onSubmit={(event) => {
@@ -216,7 +216,7 @@ function PositionForm({ ticker, row, mark, onUpdate }) {
         </label>
         <button type="submit">Save update</button>
       </form>
-    </details>
+    </Disclosure>
   );
 }
 export function PaperPositions({

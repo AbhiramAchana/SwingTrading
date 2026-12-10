@@ -17,6 +17,14 @@ test('a completed breakout enters at the next open and sizes against the midpoin
  assert.equal(result.r,2);
 });
 
+test('a fill below trigger can re-confirm and enter at a later open',()=>{
+ const result=replaySession(read([...range,confirmed,line('09:35','101.95,103,101,103,150'),
+  line('09:40','102.25,106,102,104,110')]),rules);
+ assert.equal(result.confirmation,580);
+ assert.equal(result.entryMinute,580);
+ assert.equal(result.status,'Target');
+});
+
 test('gap chase and missing bars block the scenario',()=>{
  assert.match(replaySession(read([...range,confirmed,line('09:35','104,105,103,104,110')]),rules).status,/outside entry/);
  assert.equal(replaySession(read([...range,confirmed,line('09:40','102.25,106,102,104,110')]),rules).incomplete,true);

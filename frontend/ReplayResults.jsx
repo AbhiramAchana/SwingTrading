@@ -13,6 +13,7 @@ const titles = {
   hybrid: "Hybrid exit",
   "single-trail": "Single-exit EMA trail",
   "uncapped-trail": "Uncapped EMA trail",
+  "close-ema20": "Uncapped EMA20 (close-confirmed breakeven)",
 };
 
 function ReplayCard({ mode, result, datedRoster }) {

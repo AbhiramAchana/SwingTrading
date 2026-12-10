@@ -29,6 +29,7 @@ export function ResearchComparison() {
   return (
     <section className="panel" aria-labelledby="research-comparison-title">
       <h2 id="research-comparison-title">Research comparison</h2>
+      <p>These dated research runs use the simulator version available when they were recorded. The short replay uses the current simulator and latest published snapshot.</p>
       <div className="controls">
         <label>Replay window
           <select value={windowIndex} onChange={event=>setWindowIndex(Number(event.target.value))}>

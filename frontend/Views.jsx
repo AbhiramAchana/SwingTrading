@@ -1,13 +1,7 @@
 import {useState} from 'react';
 import { ReplayResults } from "./ReplayResults.jsx";
 
-function Disclosure({label,children,...props}) {
-  const [expanded,setExpanded]=useState(false);
-  return <details {...props} onToggle={event=>setExpanded(event.currentTarget.open)}>
-    <summary aria-expanded={expanded}>{label}</summary>
-    {children}
-  </details>;
-}
+import {Disclosure} from './Disclosure.jsx';
 
 export function SwingScan() {
   return (
@@ -71,6 +65,13 @@ export function SwingScan() {
             </select>
           </label>
           <label>
+            Sort direction{" "}
+            <select id="sort-direction" defaultValue="desc">
+              <option value="desc">Descending</option>
+              <option value="asc">Ascending</option>
+            </select>
+          </label>
+          <label>
             Industry RS{" "}
             <select id="industry-rs">
               <option value="all">All</option>
@@ -85,11 +86,11 @@ export function SwingScan() {
             <thead>
               <tr>
                 <th>Stock</th>
-                <th>Setup</th>
-                <th>Entry</th>
-                <th>Stop</th>
-                <th>Target 1</th>
-                <th>Reward / risk</th>
+                <th><button type="button" className="sort-heading" data-sort="setup">Setup</button></th>
+                <th><button type="button" className="sort-heading" data-sort="trigger">Entry</button></th>
+                <th><button type="button" className="sort-heading" data-sort="stop">Stop</button></th>
+                <th><button type="button" className="sort-heading" data-sort="target">Target 1</button></th>
+                <th><button type="button" className="sort-heading" data-sort="rr">Reward / risk</button></th>
                 <th>Action</th>
               </tr>
             </thead>
@@ -164,7 +165,7 @@ export function TradePlan() {
               min="0"
               max="100"
               step="0.01"
-              defaultValue="0.25"
+              defaultValue="0.35"
             />
           </label>
         </div>
@@ -179,7 +180,7 @@ export function TradePlan() {
           </label>
           <label>
             Exit mode{" "}
-            <select id="exit-mode">
+            <select id="exit-mode" defaultValue="close-ema20">
               <option value="fixed">Fixed target + day 10</option>
               <option value="hybrid">Partial T1 + EMA trail</option>
               <option value="close-ema20">Uncapped EMA20 (close-confirmed breakeven)</option>
@@ -188,16 +189,14 @@ export function TradePlan() {
         </div>
         <p id="effective-risk"></p>
         <p id="pnl" role="status"></p>
-        <details id="ticket" hidden>
-          <summary>Review paper order ticket</summary>
+        <Disclosure id="ticket" hidden label="Review paper order ticket">
           <pre id="ticket-body" style={{ whiteSpace: "pre-wrap" }}></pre>
-        </details>
+        </Disclosure>
         <p id="exit-detail"></p>
         <p id="flags"></p>
-        <details id="daily-chart-panel" hidden>
-          <summary>60-session chart</summary>
+        <Disclosure id="daily-chart-panel" hidden label="60-session chart">
           <div id="daily-chart" className="desk-chart"></div>
-        </details>
+        </Disclosure>
         <button id="day-plan" type="button" disabled>
           Open intraday lab for this stock
         </button>
@@ -574,6 +573,18 @@ export function ScreenRules() {
           nonnegative industry relative strength, and tests the Stage-2 trend
           and tighter setup rules. The Research replay compares fixed, hybrid
           and single-exit EMA trailing exits.
+        </p>
+        <p>
+          Stage-2 contraction scans show tight consolidations and pullbacks
+          in Risk-on markets. Grades score relative strength, industry
+          strength, volume, the latest candle and measured resistance room.
+          Review warnings beside the plan before tracking it.
+        </p>
+        <p>
+          Uncapped EMA20 uses the initial stop until a daily close reaches
+          1.25R. It then raises the stop to fee-adjusted breakeven and exits
+          at the next open after a close below EMA20. The replay allows up to
+          10 sessions to arm the trail and up to 60 sessions in total.
         </p>
       </div>
     </section>
