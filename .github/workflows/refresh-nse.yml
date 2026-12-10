@@ -2,6 +2,11 @@ name: Refresh NSE swing dashboard
 
 on:
   workflow_dispatch:
+    inputs:
+      rebuild_current:
+        description: Rebuild the latest published session if no newer session is available
+        type: boolean
+        default: false
   schedule:
     # 16:30, 17:00 and 17:30 IST, respectively.
     - cron: '0 11,12 * * *'
@@ -32,6 +37,7 @@ jobs:
       - name: Build current official NSE session
         id: scan
         env:
+          REBUILD_CURRENT: ${{ github.event_name == 'workflow_dispatch' && inputs.rebuild_current }}
           NSE_VERIFIED_EVENT_CSV_URL: ${{ secrets.NSE_VERIFIED_EVENT_CSV_URL }}
         shell: bash
         run: |
@@ -42,6 +48,7 @@ jobs:
           session=$(python - "$cutoff" <<'PY'
           import datetime
           import json
+          import os
           import pathlib
           import sys
           import urllib.error
@@ -53,10 +60,11 @@ jobs:
           previous = datetime.date.fromisoformat(published["session"])
           cache = pathlib.Path("cache/nse")
           cache.mkdir(parents=True, exist_ok=True)
-          # Rebuild the published session once when the scanner model changes.
-          model_changed = published.get("rules") != "stage2-contraction"
+          # Allow the current session on model changes or an explicit manual rebuild.
+          rebuild_current = (published.get("rules") != "stage2-contraction" or
+                             os.environ.get("REBUILD_CURRENT") == "true")
           # Search newest first and never replace a newer published session.
-          for offset in range(min(7, max(0, (cutoff - previous).days + int(model_changed)))):
+          for offset in range(min(7, max(0, (cutoff - previous).days + int(rebuild_current)))):
               day = cutoff - datetime.timedelta(days=offset)
               try:
                   session, snapshot = nse.session_files(day, cache)
