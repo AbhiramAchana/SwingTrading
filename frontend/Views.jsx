@@ -14,15 +14,15 @@ export function SwingScan() {
         <h2>Trade plans</h2>
         <div className="controls shortlist-actions">
           <label>Stock <input id="search" type="search" placeholder="Search name or symbol" /></label>
-          <button id="ready-only" type="button" className="primary" aria-pressed="true">Plan ready</button>
-          <button id="contractions-only" type="button" aria-pressed="false">Leading contractions</button>
+          <button id="ready-only" type="button" aria-pressed="true">Plan ready</button>
+          <button id="contractions-only" type="button" className="primary" aria-pressed="true">Leading contractions</button>
           <button id="reset-filters" type="button" aria-pressed="false">All setups</button>
         </div>
         <Disclosure label="More filters">
           <div className="controls">
           <label>
             Setup{" "}
-            <select id="setup">
+            <select id="setup" defaultValue="Contractions">
               <option>All</option>
               <option>Contractions</option>
               <option>Breakout</option>
@@ -72,7 +72,7 @@ export function SwingScan() {
           </label>
           <label>
             Industry RS{" "}
-            <select id="industry-rs">
+            <select id="industry-rs" defaultValue="leading">
               <option value="all">All</option>
               <option value="leading">At or above Nifty 50</option>
               <option value="lagging">Below Nifty 50</option>
