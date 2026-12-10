@@ -25,6 +25,11 @@ const sectorFloorRows = [
   {name:'Leading contractions (industry RS ≥ 0)', result:{closed_trades:198, strategy_return:0.1442996, expectancy_r:0.1628798, profit_factor:1.2756859, max_drawdown:0.1455746}},
 ];
 
+const recentSectorFloorRows = [
+  {name:'No sector floor', result:{closed_trades:36, strategy_return:0.0103038, expectancy_r:-0.1312506, profit_factor:0.7601707, max_drawdown:0.0286471}},
+  {name:'Leading contractions (industry RS ≥ 0)', result:{closed_trades:29, strategy_return:-0.0198341, expectancy_r:-0.1348714, profit_factor:0.7619847, max_drawdown:0.0282404}},
+];
+
 function ReplayTable({label,rows}) {
   return (
   <div className="scroller card-table">
@@ -62,6 +67,13 @@ export function ResearchComparison() {
         <ReplayTable label="1,000-session comparison with and without the sector floor" rows={sectorFloorRows} />
         <p>Requiring industries to match or beat the Nifty 50 improved return by 15.66 percentage points, improved closed-trade expectancy by 0.195R, and lowered max drawdown by 1.46 percentage points. This is why Swing Scan opens on Leading contractions. All setups is still one click away.</p>
         <p>Both runs used the same costs, risk limits and current constituent roster. Survivorship bias applies, and the filtered run’s approximate 95% expectancy range crosses zero. Nifty 50 price return was +40.68%.</p>
+      </section>
+      <section aria-labelledby="recent-sector-floor-title">
+        <h3 id="recent-sector-floor-title">Latest 250-session sector-floor comparison</h3>
+        <p>8 Dec 2025 to 10 Dec 2026 · Same Risk-on Stage-2 rules, EMA20 exit, costs and risk limits. Nifty 50 price return was −1.78%.</p>
+        <ReplayTable label="250-session comparison with and without the sector floor" rows={recentSectorFloorRows} />
+        <p>The sector floor reduced return by 3.01 percentage points. Closed-trade expectancy was slightly lower, and max drawdown improved by just 0.04 percentage points. Both runs lost money on closed trades. Open positions contributed ₹3,113.96 without the floor and −₹190.23 with it.</p>
+        <p>This shorter window gives weaker support for the default. Both runs use the current constituent roster, and both approximate 95% expectancy ranges cross zero.</p>
       </section>
       <p>These dated research runs use the simulator version available when they were recorded. The short replay uses the current simulator and latest published snapshot.</p>
       <div className="controls">
