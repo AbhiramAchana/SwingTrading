@@ -146,13 +146,13 @@ def experimental(symbol, industry, rows, benchmark, turnover, rules, sector_rs=N
         "sector_rs":sector_rs,"score":(status!="Extended",quality=="Plan ready",rr,sector_rs or 0,rel20,vr)}
 
 
-def review_plan(plan, rows):
+def review_plan(plan, rows, preserve_stop=False):
     """Explain ranking and flag setups using only completed regular sessions."""
     day, high, low, close, volume, opening, _ = rows[-1]
     prior = rows[-2][3]
     trigger, atr = plan["trigger"], plan["atr"]
     entry = max(trigger, close)
-    stop = min(min(bar[2] for bar in rows[-5:]), trigger - 1.25 * atr)
+    stop = plan["stop"] if preserve_stop else min(min(bar[2] for bar in rows[-5:]), trigger - 1.25 * atr)
     risk = entry - stop
     if stop <= 0 or risk <= 0:
         return None
@@ -168,6 +168,9 @@ def review_plan(plan, rows):
     if high252 is not None and high252 > entry:
         candidates.append((high252, "52-week high"))
     resistance, source = min(candidates, default=(None, None))
+    if preserve_stop:
+        resistance = plan["resistance"]
+        source = "Confirmed swing high" if resistance is not None else None
     room_r = (resistance - entry) / risk if resistance is not None else None
     volume_ratio = plan["volume"]
     range_position = (close - low) / (high - low) if high > low else .5
@@ -178,7 +181,7 @@ def review_plan(plan, rows):
         "Heavy-volume pullback selling": plan["setup"] == "Pullback" and close < prior and volume_ratio >= 1.3,
         "Recent volume shock": typical_volume > 0 and any(bar[4] >= 8 * typical_volume for bar in rows[-6:]),
         "Stop wider than 3 ATR": risk > 3 * atr,
-        "Extended above EMA20": close > ema(closes, 20) * 1.07,
+        "Extended above EMA20": close > ema(closes[-60:], 20) * 1.07,
         "Trading liquidity below floor": turnover < plan["turnover_floor"],
     }
     warnings = [name for name, active in warning_checks.items() if active]
@@ -203,7 +206,7 @@ def review_plan(plan, rows):
                 resistance_net_r=net_room, resistance_cost_assumptions={"round_trip_pct":.35,"sell_dp_rupees":20,"example_shares":example_shares}, grade=grade, points=points, rank_points=total, warnings=warnings,
                 quality=quality, turnover=turnover, max_position_value=turnover*.01,
                 score=(quality=="Plan ready", grade=="A", total, round(rr,2), round(plan["rs"],2)),
-                diagnostics={"ema20":ema(closes,20), "ema50":ema(closes,50),
+                diagnostics={"ema20":ema(closes[-60:],20), "ema50":ema(closes,50),
                              "high_52w":high252, "below_high_52w_pct":100*(1-close/high252) if high252 else None,
                              "range_5d_pct":100*(max(r[1] for r in rows[-5:])-min(r[2] for r in rows[-5:]))/close,
                              "adr20_pct":mean(100*(r[1]-r[2])/r[3] for r in rows[-20:]),

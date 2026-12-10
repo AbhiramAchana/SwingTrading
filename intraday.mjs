@@ -59,14 +59,21 @@ function replaySession(session, settings) {
       fill = bar.open;
       const risk = fill-stop;
       const maxChase = trigger + (trigger-stop)*.35;
-      if (fill < trigger || fill > maxChase || risk <= 0) return {...result,status:'Skipped · fill outside entry range', fill};
-      target = fill+settings.reward*risk;
-      const lossPerShare = risk+(fill+stop)*settings.rate/2;
-      const cap = Math.min(settings.capital,settings.positionCap);
-      shares = Math.max(0,Math.floor(Math.min((settings.risk-settings.flat)/lossPerShare,cap/(fill*(1+settings.rate/2)))));
-      if (!shares) return {...result,status:'Skipped · risk or cash cap',fill,target,shares};
-      stopRisk = shares*lossPerShare+settings.flat;
-      Object.assign(result,{confirmation, entryMinute:t,fill,target,shares,stopRisk});
+      if (fill < trigger) {
+        confirmation=undefined;
+        fill=undefined;
+        delete result.confirmation;
+        result.status='Waiting for fresh confirmation after a fill below trigger';
+      } else {
+        if (fill > maxChase || risk <= 0) return {...result,status:'Skipped · fill outside entry range', fill};
+        target = fill+settings.reward*risk;
+        const lossPerShare = risk+(fill+stop)*settings.rate/2;
+        const cap = Math.min(settings.capital,settings.positionCap);
+        shares = Math.max(0,Math.floor(Math.min((settings.risk-settings.flat)/lossPerShare,cap/(fill*(1+settings.rate/2)))));
+        if (!shares) return {...result,status:'Skipped · risk or cash cap',fill,target,shares};
+        stopRisk = shares*lossPerShare+settings.flat;
+        Object.assign(result,{confirmation, entryMinute:t,fill,target,shares,stopRisk});
+      }
     }
     if (fill != null) {
       if (bar.open <= stop) exit = {price:bar.open,reason:'Gap through stop'};

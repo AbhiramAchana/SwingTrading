@@ -99,8 +99,25 @@ export function mountDesk(root, data, present) {
   function confirmPaperEntry(ticker,row) {
     const capital=Number(el('capital').value);
     const account=paperRisk(markedPaperPositions(),journal,capital);
+    const others=Object.entries(tracked).filter(([symbol,position])=>symbol!==ticker && position.confirmed).map(([,position])=>position);
+    const regime=data?.context?.regime;
+    const regimeScale=data?.regime_gate ? (data.context?.risk_scale ?? 0) : 1;
+    const paused=data?.rules==='stage2-contraction' &&
+      (regime!=='Risk-on' || data.extended_history_available===false);
+    if(paused || regimeScale===0){
+      el('book-status').textContent='The current scan pauses new paper entries.';
+      return;
+    }
+    const marketSlots=regimeScale===0.5 ? 3 : 6;
+    const slots=Math.min(row.slots ?? 6, marketSlots);
+    if(others.length>=slots ||
+       (row.industry && others.filter(position=>position.industry===row.industry).length>=2) ||
+       others.reduce((total,position)=>total+position.risk,row.risk)>capital*heatLimit()){
+      el('book-status').textContent='This entry would exceed portfolio heat, position slots or the two-per-industry limit.';
+      return;
+    }
     if(dailyStopPause() || account.scale===0 || row.shares*row.entry*(1+row.rate/2)>account.cash ||
-       row.risk>capital*Number(el('risk-pct').value)/100*account.scale){
+       row.risk>capital*Number(el('risk-pct').value)/100*account.scale*regimeScale){
       el('book-status').textContent='Current cash or risk limits are below this saved plan. Resize it before confirming.';
       return;
     }
@@ -115,7 +132,8 @@ export function mountDesk(root, data, present) {
         tracked[ticker]={...row,mark:value,markDate:date};
       }else{
         if(journal.length>=5000) throw new Error('The journal holds up to 5,000 fills.');
-        const result=closePaperShares(row,shares,value,date,ticker);
+        const dpPaid=journal.some(fill=>fill.symbol===ticker && fill.date===date && fill.mode==='delivery' && fill.proceeds!=null);
+        const result=closePaperShares(row,shares,value,date,ticker,dpPaid);
         if(result.position) tracked[ticker]=result.position;
         else delete tracked[ticker];
         journal.push(result.fill);
@@ -188,10 +206,10 @@ export function mountDesk(root, data, present) {
     const breakeven=(shares*entry*(1+rate/2)+dp)/(shares*(1-rate/2));
     el('pnl').textContent = runner
       ? quantity(shares,'share')+' | Modeled stop loss '+money(stopRisk)+(shares?' | Fee-adjusted breakeven '+money(breakeven):'')+' | Gaps may increase the loss.'
-      : quantity(shares,'share')+' · T1 '+money(t1)+' · T2 '+money(t2)+' · '+num(rr)+'R gross at T1 · Net all-out T1 '+money(pnl(t1,shares))+' · Net all-out T2 '+money(pnl(t2,shares))+(mode==='hybrid' && shares>=2?' · Net half T1 / half T2 '+money(pnl(t1,Math.floor(shares/2))+pnl(t2,Math.ceil(shares/2))):'')+' · Modeled stop loss '+money(stopRisk)+'. Gaps may increase the loss.';
+      : quantity(shares,'share')+' · T1 '+money(t1)+' · T2 '+money(t2)+' · '+num(rr)+'R gross at T1 · Net all-out T1 '+money(pnl(t1,shares))+' · Net all-out T2 '+money(pnl(t2,shares))+(mode==='hybrid' && shares>=2?' · Net half T1 / half T2 '+money(pnl(t1,Math.floor(shares/2))+pnl(t2,Math.ceil(shares/2))+dp):'')+' · Modeled stop loss '+money(stopRisk)+'. Gaps may increase the loss.';
     const others=Object.entries(tracked).filter(([ticker])=>ticker!==r.ticker).map(([,value])=>value);
     if(!tracked[r.ticker]?.confirmed && shares && others.length<(r.slots || 6) && others.filter(row=>r.industry && row.industry===r.industry).length<2 && others.reduce((sum,row)=>sum+row.risk,0)+stopRisk<=capital*heatLimit()){
-      eligible={risk:stopRisk,shares,industry:r.industry,date:data.session,entry,stop:r.stop,target:t1,target2:t2,rate,dp,setup:r.setup,regime:r.regime,exitMode:mode};
+      eligible={risk:stopRisk,shares,slots:r.slots,industry:r.industry,date:data.session,entry,stop:r.stop,target:t1,target2:t2,rate,dp,setup:r.setup,regime:r.regime,exitMode:mode};
       el('track').textContent=tracked[r.ticker]?'Update tracked simulation':'Track simulated position';
       el('track').disabled=false;
       el('ticket').hidden=false;
@@ -200,9 +218,9 @@ export function mountDesk(root, data, present) {
         'Buy quantity: '+shares,
         'Entry trigger: '+money(r.trigger)+' · Proposed fill: '+money(entry)+' · Maximum chase: '+money(r.max_chase),
         'Protective stop: '+money(r.stop),
-        runner ? exitNote : 'Review levels: T1 '+money(t1)+' · T2 '+money(t2),
+        runner ? null : 'Review levels: T1 '+money(t1)+' · T2 '+money(t2),
         'Estimated stop risk: '+money(stopRisk)
-      ].join('\n');
+      ].filter(Boolean).join('\n');
     }
   }
   function saveTracked() {
@@ -246,7 +264,7 @@ export function mountDesk(root, data, present) {
     why.textContent='';
     if(r.points) {
       const pts=Object.entries(r.points).map(([key,value])=>key.replaceAll('_',' ')+' '+value).join(' | ');
-      why.textContent='Ranking points: '+pts+'. '+(r.warnings.length?r.warnings.join('. '):'No setup checks flagged.');
+      why.textContent='Grade points: '+pts+'. '+(r.warnings.length?r.warnings.join('. '):'No setup checks flagged.');
       const d=r.diagnostics;
       why.append(' EMA20 '+money(d.ema20)+' | EMA50 '+money(d.ema50)+' | 52-week high '+money(d.high_52w)+
         ' | 5-session range '+num(d.range_5d_pct)+'% | ADR20 '+num(d.adr20_pct)+'%.');
@@ -317,12 +335,14 @@ export function mountDesk(root, data, present) {
     const matching = data.candidates.filter(r => passingIndustry(r) && ['setup','status','quality'].every(k => el(k).value === 'All' || el(k).value === r[k] ||
       (k==='setup' && el(k).value==='Contractions' && ['Pullback','Tight consolidation'].includes(r.setup))) && (!query || matchesQuery.has(r.ticker) || r.ticker.includes(query)));
     const sort=el('sort').value;
+    el('sort-direction').value=ascending?'asc':'desc';
+    el('sort-direction').disabled=sort==='rank';
     for(const button of root.querySelectorAll('[data-sort]')){
       if(button.dataset.sort===sort) button.parentElement.setAttribute('aria-sort',ascending?'ascending':'descending');
       else button.parentElement.removeAttribute('aria-sort');
     }
-    if(sort==='setup') matching.sort((a,b)=>a.setup.localeCompare(b.setup)||a.ticker.localeCompare(b.ticker));
-    else if(sort==='upside') matching.sort((a,b)=>b.target/b.entry-a.target/a.entry);
+    if(sort==='setup') matching.sort((a,b)=>(ascending?1:-1)*a.setup.localeCompare(b.setup)||a.ticker.localeCompare(b.ticker));
+    else if(sort==='upside') matching.sort((a,b)=>(ascending?1:-1)*(a.target/a.entry-b.target/b.entry)||a.ticker.localeCompare(b.ticker));
     else if(sort!=='rank') {
       const field=row=>sort==='sector_rs'?industryStrength(row):sort==='rs'?(row.rs_pp??row.rs):row[sort];
       matching.sort((a,b)=>{
@@ -340,7 +360,10 @@ export function mountDesk(root, data, present) {
     el('filter-state').textContent = el('quality').value === 'Plan ready'
       ? matching.length + ' matching trade plans'
       : ready + ' plan-ready setups in this scan';
-    el('empty').textContent = matching.length ? '' : 'No setups match. Use All setups or change the filters.';
+    el('empty').textContent = matching.length ? '' :
+      data.rules==='stage2-contraction' && data.extended_history_available===false ? 'Stage-2 plans are paused while the NSE archive warm-up is incomplete.' :
+      data.rules==='stage2-contraction' && m?.regime!=='Risk-on' ? 'Stage-2 contractions pause in this market regime.' :
+      'No setups match. Use All setups or change the filters.';
     el('swing-table').hidden=!matching.length;
     el('pager').hidden=!matching.length;
     el('page-count').textContent=(page*pageSize+1)+'–'+Math.min((page+1)*pageSize,matching.length)+' of '+matching.length;
@@ -355,7 +378,12 @@ export function mountDesk(root, data, present) {
     buttons.at(Math.max(0,Math.min(buttons.length-1,index+(event.key==='j'?1:-1))))?.focus();
     event.preventDefault();
   });
-  ['setup','status','quality','search','sort','industry-rs'].forEach(id=>el(id).addEventListener('input',()=>{if(id==='sort') ascending=false;page=0;render();}));
+  ['setup','status','quality','search','sort','industry-rs'].forEach(id=>el(id).addEventListener('input',()=>{if(id==='sort') ascending=el('sort').value==='setup';page=0;render();}));
+  listen(el('sort-direction'),'change',()=>{
+    ascending=el('sort-direction').value==='asc';
+    page=0;
+    render();
+  });
   for(const button of root.querySelectorAll('[data-sort]')) listen(button,'click',()=>{
     ascending=el('sort').value===button.dataset.sort && !ascending;
     el('sort').value=button.dataset.sort; page=0; render();
@@ -367,8 +395,9 @@ export function mountDesk(root, data, present) {
     el('quality').value=quality; el('search').value=''; el('industry-rs').value='all'; el('sort').value='rank'; ascending=false; page=0; render();
   }
   listen(el('reset-filters'),'click',()=>resetFilters());
-  listen(el('ready-only'),'click',()=>resetFilters('Plan ready'));
+  listen(el('ready-only'),'click',()=>resetFilters(el('ready-only').getAttribute('aria-pressed')==='true'?'All':'Plan ready'));
   listen(el('contractions-only'),'click',()=>{
+    if(el('contractions-only').getAttribute('aria-pressed')==='true'){resetFilters();return;}
     el('status').value='All';
     el('search').value='';
     el('sort').value='rank';
@@ -378,6 +407,12 @@ export function mountDesk(root, data, present) {
     el('industry-rs').value='leading';
     page=0;
     render();
+  });
+  listen(el('portfolio-heat'),'change',()=>{
+    const input=el('portfolio-heat');
+    if(Number(input.value)>5) input.value='5';
+    if(Number(input.value)<0) input.value='0';
+    size();
   });
   ['capital','risk-pct','portfolio-heat','cost','fill','dp','exit-mode'].forEach(id => el(id).addEventListener('input',size));
   let intradayRows;

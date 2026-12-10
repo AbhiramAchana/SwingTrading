@@ -12,7 +12,7 @@ def fill_price(bar, trigger, maximum):
     return max(opening, trigger)
 
 
-def simulate(sessions, signals, mode="fixed", starting_cash=100_000, rate=.0035, dp=20, adjustments=None, risk_rate=.005, heat_limit=.03):
+def simulate(sessions, signals, mode="fixed", starting_cash=100_000, rate=.0035, dp=20, adjustments=None, risk_rate=.005, heat_limit=.03, warmup=()):
     close_ema20 = mode == "close-ema20"
     uncapped = mode in ("uncapped-trail", "close-ema20")
     trail_period = 20 if close_ema20 else 10
@@ -26,11 +26,13 @@ def simulate(sessions, signals, mode="fixed", starting_cash=100_000, rate=.0035,
 
     def close_part(position, price, quantity):
         nonlocal cash
-        revenue = price * quantity * (1-rate/2) - dp
+        revenue = price * quantity * (1-rate/2) - (0 if position.get("dp_date") == date else dp)
+        position["dp_date"] = date
         cash += revenue
         position["proceeds"] += revenue
         position["shares"] -= quantity
 
+    history_sessions = [*warmup, *sessions]
     for number, (date, data) in enumerate(sessions):
         prices = data["securities"]
         adjustments = adjustments or {}
@@ -47,9 +49,16 @@ def simulate(sessions, signals, mode="fixed", starting_cash=100_000, rate=.0035,
                 histories[symbol] = [x*factor for x in histories.get(symbol,[])]
 
         for symbol in set(positions) | {x["ticker"] for x in pending}:
-            if symbol not in histories:
-                prior = sessions[max(0,number-trail_period):number]
-                histories[symbol] = [s["securities"][symbol][2] for _,s in prior if symbol in s["securities"]]
+            if symbol not in positions:
+                history = []
+                basis = adjustments.get((symbol,date), 1)
+                for previous_date, previous in reversed(history_sessions[:len(warmup)+number]):
+                    if symbol in previous["securities"]:
+                        history.append(previous["securities"][symbol][2] * basis)
+                        if len(history) == 3*trail_period-1:
+                            break
+                        basis *= adjustments.get((symbol,previous_date), 1)
+                histories[symbol] = list(reversed(history))
             if symbol in prices:
                 histories[symbol].append(prices[symbol][2])
         equity = cash + sum(p["shares"] * p["last"] for p in positions.values())
@@ -108,7 +117,8 @@ def simulate(sessions, signals, mode="fixed", starting_cash=100_000, rate=.0035,
                     close_part(position, position["t1"], position["shares"]//2)
                     position["partial"] = True
                     remaining = position["shares"]
-                    position["stop"] = (position["fill"]*(1+rate/2)+dp/remaining)/(1-rate/2)
+                    breakeven = (position["cost"] - position["proceeds"] + dp) / (remaining * (1-rate/2))
+                    position["stop"] = max(stop, breakeven)
                 if high >= position["t2"]:
                     price, reason = position["t2"], "T2"
             elif mode in ("single-trail", "uncapped-trail", "close-ema20"):

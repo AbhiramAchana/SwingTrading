@@ -76,17 +76,23 @@ function replayFocus(session,plan,history,benchmark,settings) {
       const structureLow=pullback ? (settings.hold ? Math.min(confirmed.low,plan.stop) : confirmed.low)
         : Math.min(rangeLow,confirmed.low,plan.stop);
       const stop=structureLow-.15*plan.atr;
-      if(fill<trigger || fill>maxChase || stop<=0 || fill<=stop){
-        return {...result,fill,stop,status:'Skipped · fill outside planned range'};
+      if(fill<trigger){
+        fill=undefined;
+        confirmed=undefined;
+        result.status='Waiting for fresh confirmation after a fill below trigger';
+      } else {
+        if(fill>maxChase || stop<=0 || fill<=stop){
+          return {...result,fill,stop,status:'Skipped · fill outside planned range'};
+        }
+        const unitRisk=fill-stop;
+        const target=Math.min(fill+1.5*unitRisk,plan.resistance??Infinity);
+        if((target-fill)/unitRisk<1.25) return {...result,fill,stop,target,status:'Skipped · insufficient room'};
+        const sizing=focusSizing(fill,stop,settings,mode);
+        Object.assign(result,sizing,{fill,stop,target,entryMinute:minute,target2:fill+2.5*unitRisk});
+        if(!result.shares) return {...result,status:'Skipped · risk or cash limit'};
+        if(result.feeHeavy) return {...result,shares:0,status:'Skipped · fees exceed 10% of gross stop risk'};
+        result.status='Active in supplied bars';
       }
-      const unitRisk=fill-stop;
-      const target=Math.min(fill+1.5*unitRisk,plan.resistance??Infinity);
-      if((target-fill)/unitRisk<1.25) return {...result,fill,stop,target,status:'Skipped · insufficient room'};
-      const sizing=focusSizing(fill,stop,settings,mode);
-      Object.assign(result,sizing,{fill,stop,target,entryMinute:minute,target2:fill+2.5*unitRisk});
-      if(!result.shares) return {...result,status:'Skipped · risk or cash limit'};
-      if(result.feeHeavy) return {...result,shares:0,status:'Skipped · fees exceed 10% of gross stop risk'};
-      result.status='Active in supplied bars';
     }
     if(fill!=null){
       let exit, reason;
