@@ -27,7 +27,11 @@ test('paper exits keep residual stop risk and journal the realized fill',()=>{
   assert.equal(partial.position.risk,80);
   assert.equal(partial.fill.pnl,60);
   assert.equal(partial.fill.r,1);
-  assert.equal(closePaperShares(partial.position,6,110,'2026-12-06','TEST').position,null);
+  const final=closePaperShares(partial.position,6,110,'2026-12-06','TEST',true);
+  assert.equal(final.position,null);
+  assert.equal(final.fill.proceeds,660);
+  assert.equal(final.fill.pnl,60);
+  assert.equal(closePaperShares(partial.position,6,110,'2026-12-07','TEST').fill.pnl,40);
   assert.throws(()=>closePaperShares(partial.position,7,110,'2026-12-06','TEST'),/open quantity/);
 });
 

@@ -81,7 +81,7 @@ export function ResearchComparison() {
       })}
       {stage
         ? <p>Research v2 uses Stage-2 and tight setups, blocks Risk-off and unknown regimes, and requires nonnegative industry relative strength. The comparison includes variants with full and half risk in Choppy, where shown. {stage.exits[selectedExit]?.closed_trades===0 && ' With zero completed trades, expectancy is unavailable.'}</p>
-        : <p>Use a Stage-2 window to compare the combined rules with baseline.</p>}
+        : null}
     </section>
   );
 }

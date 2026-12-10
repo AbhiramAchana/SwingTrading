@@ -101,8 +101,14 @@ export function mountDesk(root, data, present) {
     const account=paperRisk(markedPaperPositions(),journal,capital);
     const others=Object.entries(tracked).filter(([symbol,position])=>symbol!==ticker && position.confirmed).map(([,position])=>position);
     const regime=data?.context?.regime;
-    const marketSlots=data?.rules==='stage2-contraction' && regime!=='Risk-on' ? 0 :
-      data?.regime_gate && regime==='Choppy' ? 3 : 6;
+    const regimeScale=data?.regime_gate ? (data.context?.risk_scale ?? 0) : 1;
+    const paused=data?.rules==='stage2-contraction' &&
+      (regime!=='Risk-on' || data.extended_history_available===false);
+    if(paused || regimeScale===0){
+      el('book-status').textContent='The current scan pauses new paper entries.';
+      return;
+    }
+    const marketSlots=regimeScale===0.5 ? 3 : 6;
     const slots=Math.min(row.slots ?? 6, marketSlots);
     if(others.length>=slots ||
        (row.industry && others.filter(position=>position.industry===row.industry).length>=2) ||
@@ -111,7 +117,7 @@ export function mountDesk(root, data, present) {
       return;
     }
     if(dailyStopPause() || account.scale===0 || row.shares*row.entry*(1+row.rate/2)>account.cash ||
-       row.risk>capital*Number(el('risk-pct').value)/100*account.scale){
+       row.risk>capital*Number(el('risk-pct').value)/100*account.scale*regimeScale){
       el('book-status').textContent='Current cash or risk limits are below this saved plan. Resize it before confirming.';
       return;
     }
@@ -126,7 +132,8 @@ export function mountDesk(root, data, present) {
         tracked[ticker]={...row,mark:value,markDate:date};
       }else{
         if(journal.length>=5000) throw new Error('The journal holds up to 5,000 fills.');
-        const result=closePaperShares(row,shares,value,date,ticker);
+        const dpPaid=journal.some(fill=>fill.symbol===ticker && fill.date===date && fill.mode==='delivery' && fill.proceeds!=null);
+        const result=closePaperShares(row,shares,value,date,ticker,dpPaid);
         if(result.position) tracked[ticker]=result.position;
         else delete tracked[ticker];
         journal.push(result.fill);
@@ -257,7 +264,7 @@ export function mountDesk(root, data, present) {
     why.textContent='';
     if(r.points) {
       const pts=Object.entries(r.points).map(([key,value])=>key.replaceAll('_',' ')+' '+value).join(' | ');
-      why.textContent='Ranking points: '+pts+'. '+(r.warnings.length?r.warnings.join('. '):'No setup checks flagged.');
+      why.textContent='Grade points: '+pts+'. '+(r.warnings.length?r.warnings.join('. '):'No setup checks flagged.');
       const d=r.diagnostics;
       why.append(' EMA20 '+money(d.ema20)+' | EMA50 '+money(d.ema50)+' | 52-week high '+money(d.high_52w)+
         ' | 5-session range '+num(d.range_5d_pct)+'% | ADR20 '+num(d.adr20_pct)+'%.');
