@@ -76,6 +76,11 @@ async function dhanBars(symbol, extended, loader, config, now) {
   }
 }
 
+// HistoricalCharts v2 accepts exchange-local wall-clock timestamps.
+function breezeTimestamp(epochMs) {
+  return new Date(epochMs+IST_OFFSET_MS).toISOString().slice(0,19).replace('T',' ');
+}
+
 async function breezeBars(symbol, extended, loader, config, now) {
   if (!config.BREEZE_API_KEY || !config.BREEZE_SESSION_TOKEN || !config.BREEZE_NSE_STOCK_CODES) {
     return providerError('ICICI Direct Breeze is selected but its server configuration is incomplete.');
@@ -94,7 +99,7 @@ async function breezeBars(symbol, extended, loader, config, now) {
       const until=Math.min(from+12*day-1,now);
       const params=new URLSearchParams({
         stock_code:code,exch_code:'NSE',product_type:'cash',interval:'5minute',
-        from_date:new Date(from).toISOString(),to_date:new Date(until).toISOString(),
+        from_date:breezeTimestamp(from),to_date:breezeTimestamp(until),
       });
       const response=await loader('https://breezeapi.icicidirect.com/api/v2/historicalcharts?'+params,{
         redirect:'error',signal:AbortSignal.timeout(6500),
