@@ -191,4 +191,14 @@ function paperRisk(positions,journal,capital) {
     scale:drawdown>=.08?0:drawdown>=.04?.5:1};
 }
 
-export { chartEma, normalizeJournal, journalCsv, closePaperShares, normalizePaperBackup, paperRisk, paperMark, drawDeskChart };
+function sizePaperPlan({entry,stop,resistance,riskBudget,cash,liquidityCap,rate,dp}) {
+  const lossPerShare=entry-stop+(entry+stop)*rate/2;
+  const shares=Math.max(0,Math.floor(Math.min((riskBudget-dp)/lossPerShare,
+    cash/(entry*(1+rate/2)),liquidityCap/entry)));
+  const stopRisk=shares*lossPerShare+(shares?dp:0);
+  const netRoom=shares && resistance!=null
+    ? ((resistance-entry-(entry+resistance)*rate/2)*shares-dp)/stopRisk : null;
+  return {shares,stopRisk,netRoom};
+}
+
+export { sizePaperPlan, chartEma, normalizeJournal, journalCsv, closePaperShares, normalizePaperBackup, paperRisk, paperMark, drawDeskChart };
