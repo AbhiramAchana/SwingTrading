@@ -25,26 +25,47 @@ if(!intradayDirectory||!planFile||!dailyFile) {
   const benchmark=series.get('NIFTYBEES');
   if(!benchmark?.size||!Array.isArray(plans)||!plans.length) throw Error('Dated plans and NIFTYBEES five-minute bars are required.');
   const marketDates=[...benchmark.keys()].sort();
+  const exchangeDates=Array.isArray(daily.__sessions)?daily.__sessions:marketDates;
   const ordered=plans.slice().sort((a,b)=>a.session.localeCompare(b.session));
   const reports={};
   for(const hold of [false,true]){
     const settings={capital:100000,riskRate:.005,allocation:.2,dp:20,slippage:.0005,hold};
     const candidates=[];
-    const coverage={planned:0,missing:0,signals:0,completed:0,excludedForCapital:0,blockedByFees:0,blockedByFlags:0};
+    const coverage={planned:0,missing:0,signals:0,completed:0,excludedForCapital:0,blockedByFees:0,blockedByFlags:0,unresolved:0,zeroVolumeFills:0,statuses:{}};
     for(const plan of ordered){
       if(!['Risk-on','Choppy'].includes(plan.regime)||plan.quality!=='Plan ready') continue;
-      const asofIndex=marketDates.indexOf(plan.session);
-      if(asofIndex<0||asofIndex+1>=marketDates.length){coverage.missing++;continue;}
-      const date=marketDates[asofIndex+1];
-      const byDate=series.get(plan.ticker);
       coverage.planned++;
-      if(!byDate?.has(date)){coverage.missing++;continue;}
+      const asofIndex=exchangeDates.indexOf(plan.session);
+      if(asofIndex<0||asofIndex+1>=exchangeDates.length){coverage.missing++;continue;}
+      const date=exchangeDates[asofIndex+1];
+      const byDate=series.get(plan.ticker);
+      if(!byDate?.has(date)||!benchmark.has(date)){coverage.missing++;continue;}
       const outcome=focus.replayFocus(byDate.get(date),plan,[...byDate.values()],benchmark.get(date),settings);
       if(outcome.feeHeavy) coverage.blockedByFees++;
       if(plan.flags?.length) coverage.blockedByFlags++;
+      coverage.statuses[outcome.status]=(coverage.statuses[outcome.status]||0)+1;
       if(!outcome.shares) continue;
       coverage.signals++;
-      const resolved=hold?focus.settleCarry(outcome,daily[plan.ticker]||[],settings):outcome;
+      const zeroVolume=[outcome.entryMinute,outcome.exitMinute].some(minute=>byDate.get(date).bars.get(minute)?.volume===0);
+      let resolved=outcome;
+      if(zeroVolume){
+        coverage.zeroVolumeFills++;
+        resolved={...outcome,pnl:null,r:null,status:'Unresolved · zero-volume execution'};
+      }else if(hold && outcome.markedPrice!=null){
+        let bars=daily[plan.ticker]||[];
+        const breaks=daily.__basisBreaks?.[plan.ticker];
+        if(Array.isArray(breaks)){
+          const prior=breaks.filter(day=>day<=date).at(-1);
+          const later=breaks.find(day=>day>date);
+          bars=bars.filter(bar=>(!prior||bar.date>=prior)&&(!later||bar.date<later));
+          if(bars.filter(bar=>bar.date<=date).length<60){
+            resolved={...outcome,status:'Unresolved · insufficient continuous daily EMA20 history'};
+            bars=[];
+          }
+        }
+        if(bars.length)resolved=focus.settleCarry(outcome,bars,settings);
+      }
+      if(!Number.isFinite(resolved.pnl))coverage.unresolved++;
       candidates.push({...resolved,industry:plan.industry||''});
     }
     candidates.sort((a,b)=>a.date.localeCompare(b.date)||a.entryMinute-b.entryMinute);
