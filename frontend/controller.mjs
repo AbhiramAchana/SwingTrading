@@ -2,7 +2,7 @@ import { money, quantity } from './format.mjs';
 import {parseIntraday,replaySession,labelMinute} from '../intraday.mjs';
 import {tickerQuery,findCompanies} from '../symbols.mjs';
 import {cashFee,vwapThrough,sameSlotRvol,replayFocus} from '../focus.mjs';
-import {chartEma,normalizeJournal,journalCsv,closePaperShares,normalizePaperBackup,paperRisk,paperMark} from '../desk.mjs';
+import {chartEma,normalizeJournal,journalCsv,closePaperShares,normalizePaperBackup,paperRisk,paperMark,sizePaperPlan} from '../desk.mjs';
 
 export function mountDesk(root, data, present) {
   const lifecycle = new AbortController();
@@ -165,14 +165,9 @@ export function mountDesk(root, data, present) {
     const t1 = r.resistance == null ? entry+1.5*loss : Math.min(entry+1.5*loss, r.resistance);
     const t2 = entry+2.5*loss;
     const rr = loss>0 ? (t1-entry)/loss : 0;
-    const exampleShares=r.resistance_cost_assumptions?.example_shares;
-    const netRoom=r.resistance!=null && exampleShares && loss>0
-      ? (r.resistance-entry-(r.resistance+entry)*rate/2-dp/exampleShares)/
-        (loss+(entry+r.stop)*rate/2+dp/exampleShares)
-      : null;
     let reason = '';
     if (r.warnings?.length) reason = r.warnings.join('. ') + '.';
-    else if (r.quality==='Wait for room' || (netRoom!=null && netRoom<1.5)) reason = 'Overhead supply leaves less than 1.5R after modeled costs.';
+    else if (r.quality==='Wait for room' && r.resistance==null) reason = 'Overhead supply leaves insufficient verified room.';
     else if (r.status==='Extended' || entry>r.max_chase) reason = 'Extended or above the maximum chase price.';
     else if (entry<r.trigger || loss<=0) reason = 'Proposed fill is below the trigger or fails the stop check.';
     else if (rr<1.25) reason = 'Less than 1.25R of gross room to Target 1 at this fill.';
@@ -195,17 +190,12 @@ export function mountDesk(root, data, present) {
     eligible=false;
     el('ticket').hidden=true;
     if(reason){el('pnl').textContent='Sizing unavailable. '+reason; return;}
-    const lossPerShare = loss + (entry+r.stop)*rate/2;
     const liquidityCap=r.max_position_value ?? (r.turnover>0?r.turnover*.01:Infinity);
-    const shares = Math.max(0,Math.floor(Math.min((riskBudget-dp)/lossPerShare,
-      account.cash/(entry*(1+rate/2)),liquidityCap/entry)));
-    const stopRisk=shares*lossPerShare+(shares?dp:0);
-    if(r.grade && shares && r.resistance!=null){
-      const netRoom=((r.resistance-entry-(entry+r.resistance)*rate/2)*shares-dp)/stopRisk;
-      if(netRoom<1.5){
-        el('pnl').textContent='Sizing unavailable. Overhead room is '+num(netRoom)+'R net at this fill and quantity.';
-        return;
-      }
+    const {shares,stopRisk,netRoom}=sizePaperPlan({entry,stop:r.stop,resistance:r.resistance,
+      riskBudget,cash:account.cash,liquidityCap,rate,dp});
+    if((r.grade || r.resistance_cost_assumptions || r.quality==='Wait for room') && netRoom!=null && netRoom<1.5){
+      el('pnl').textContent='Sizing unavailable. Overhead room is '+num(netRoom)+'R net at this fill and quantity.';
+      return;
     }
     const pnl=(target, quantity)=>quantity*(target-entry-(entry+target)*rate/2)-(quantity?dp:0);
     const breakeven=(shares*entry*(1+rate/2)+dp)/(shares*(1-rate/2));
@@ -363,8 +353,8 @@ export function mountDesk(root, data, present) {
     el('reset-filters').setAttribute('aria-pressed', String(el('quality').value==='All' && el('setup').value==='All' && industry==='all' && !query && el('status').value==='All'));
     el('ready-only').setAttribute('aria-pressed', String(el('quality').value==='Plan ready'));
     el('filter-state').textContent = el('quality').value === 'Plan ready'
-      ? matching.length + ' matching trade plans'
-      : ready + ' plan-ready setups in this scan';
+      ? quantity(matching.length,'matching trade plan')
+      : quantity(ready,'plan-ready setup')+' in this scan';
     el('empty').textContent = matching.length ? '' :
       data.rules==='stage2-contraction' && data.extended_history_available===false ? 'Stage-2 plans are paused while the NSE archive warm-up is incomplete.' :
       data.rules==='stage2-contraction' && m?.regime!=='Risk-on' ? 'Stage-2 contractions pause in this market regime.' :

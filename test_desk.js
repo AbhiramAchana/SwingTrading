@@ -63,3 +63,16 @@ test('paper marks prefer newer compatible NSE closes and preserve manual marks a
     {price:105,date:'2026-12-02',source:'Manual mark'});
   assert.equal(paperMark({confirmed:true,confirmedDate:'2026-12-03'},[55,'2026-12-03'],'2026-12-03'),null);
 });
+
+
+test('paper overhead room uses the actual risk-sized quantity',()=>{
+  const {sizePaperPlan}=require('./desk.mjs');
+  const plan={entry:100,stop:95,resistance:108.6,cash:100000,liquidityCap:100000,rate:.0035,dp:20};
+  const small=sizePaperPlan({...plan,riskBudget:1100});
+  const large=sizePaperPlan({...plan,riskBudget:2800});
+  assert.ok(small.shares>0 && small.netRoom<1.5);
+  assert.ok(large.shares>small.shares && large.netRoom>=1.5);
+  assert.equal(sizePaperPlan({...plan,riskBudget:10}).netRoom,null);
+  assert.equal(sizePaperPlan({...plan,riskBudget:2800,resistance:null}).netRoom,null);
+  assert.ok(sizePaperPlan({...plan,riskBudget:2800,liquidityCap:20000}).netRoom<1.5);
+});

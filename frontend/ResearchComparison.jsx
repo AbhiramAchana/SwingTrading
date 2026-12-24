@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import {Disclosure} from './Disclosure.jsx';
 import {TradeBreakdown} from './Results.jsx';
+import {money} from './format.mjs';
 import windows from './research-comparison.json';
 
 const modes = {
@@ -10,6 +11,8 @@ const modes = {
 };
 const labels = {
   'swing-v1':'Swing v1 audit candidate',
+  'stage2-no-sector-floor':'No sector floor',
+  'stage2-sector-floor-zero':'Leading contractions (industry RS ≥ 0)',
   'wide-risk-on-contraction':'Wider stops, Risk-on contractions',
   'wide-half-choppy-contraction':'Wider stops, contractions with half risk in Choppy',
   'baseline-risk-on-contraction':'Baseline pullbacks and tight consolidations, Risk-on only',
@@ -20,15 +23,39 @@ const labels = {
 };
 const percent = value => (100*value).toFixed(2)+'%';
 
-const sectorFloorRows = [
-  {name:'No sector floor', result:{closed_trades:221, strategy_return:-0.0122643, expectancy_r:-0.0321133, profit_factor:0.9445955, max_drawdown:0.1601391}},
-  {name:'Leading contractions (industry RS ≥ 0)', result:{closed_trades:198, strategy_return:0.1442996, expectancy_r:0.1628798, profit_factor:1.2756859, max_drawdown:0.1455746}},
-];
+const sectorFloorNames=['stage2-no-sector-floor','stage2-sector-floor-zero'];
+const sectorFloorWindows=windows.filter(window=>sectorFloorNames.every(name=>
+  window.variants.some(variant=>variant.name===name && variant.exits['close-ema20'])))
+  .sort((first,second)=>second.sessions-first.sessions);
+const signed = (value, digits=2) => (value>0?'+':'')+value.toFixed(digits);
+const crossesZero = result => result.expectancy_iid_95?.[0]<=0 && result.expectancy_iid_95?.[1]>=0;
 
-const recentSectorFloorRows = [
-  {name:'No sector floor', result:{closed_trades:36, strategy_return:0.0103038, expectancy_r:-0.1312506, profit_factor:0.7601707, max_drawdown:0.0286471}},
-  {name:'Leading contractions (industry RS ≥ 0)', result:{closed_trades:29, strategy_return:-0.0198341, expectancy_r:-0.1348714, profit_factor:0.7619847, max_drawdown:0.0282404}},
-];
+function SectorFloorComparison({window}) {
+  const rows=sectorFloorNames.map(name=>({name,result:window.variants.find(variant=>variant.name===name).exits['close-ema20']}));
+  const [unfiltered,filtered]=rows.map(row=>row.result);
+  const returnDelta=100*(filtered.strategy_return-unfiltered.strategy_return);
+  const expectancyDelta=filtered.expectancy_r==null||unfiltered.expectancy_r==null?null:filtered.expectancy_r-unfiltered.expectancy_r;
+  const drawdownDelta=100*(filtered.max_drawdown-unfiltered.max_drawdown);
+  const title=window.sessions.toLocaleString('en-IN')+'-session sector-floor comparison';
+  const dateRange=window.dates.join(' to ');
+  const id='sector-floor-'+window.dates[1]+'-'+window.sessions;
+  return (
+    <section aria-labelledby={id}>
+      <h3 id={id}>{title}</h3>
+      <p>{dateRange} · Risk-on Stage-2 contractions · Uncapped EMA20 exit with close-confirmed breakeven.
+        Nifty 50 price return {percent(window.benchmark_return)}.</p>
+      <ReplayTable label={title} rows={rows} />
+      <p>With the sector floor, the change in return was {signed(returnDelta)} percentage points,
+        {expectancyDelta==null?' closed-trade expectancy was unavailable': ' expectancy changed by '+signed(expectancyDelta,3)+'R'},
+        and max drawdown changed by {signed(drawdownDelta)} percentage points.</p>
+      {Number.isFinite(unfiltered.open_mtm)&&Number.isFinite(filtered.open_mtm)&&
+        <p>Open-position mark-to-market: {money(unfiltered.open_mtm)} without the floor and {money(filtered.open_mtm)} with it.</p>}
+      <p>Both runs used matching costs and risk limits. {window.dated_roster?'Dated constituent rosters were used.':'Single current constituent roster · Survivorship bias applies.'}
+        {crossesZero(unfiltered)&&crossesZero(filtered)&&' Both approximate 95% closed-trade expectancy ranges cross zero.'}
+        {crossesZero(filtered)&&!crossesZero(unfiltered)&&' The filtered run’s approximate 95% expectancy range crosses zero.'}</p>
+    </section>
+  );
+}
 
 function ReplayTable({label,rows}) {
   return (
@@ -61,20 +88,8 @@ export function ResearchComparison() {
   return (
     <section className="panel" aria-labelledby="research-comparison-title">
       <h2 id="research-comparison-title">Research comparison</h2>
-      <section aria-labelledby="sector-floor-title">
-        <h3 id="sector-floor-title">How the sector floor performed</h3>
-        <p>1,000 NSE sessions · 24 Nov 2022 to 4 Dec 2026 · Risk-on Stage-2 contractions · Uncapped EMA20 exit with close-confirmed breakeven.</p>
-        <ReplayTable label="1,000-session comparison with and without the sector floor" rows={sectorFloorRows} />
-        <p>Requiring industries to match or beat the Nifty 50 improved return by 15.66 percentage points, improved closed-trade expectancy by 0.195R, and lowered max drawdown by 1.46 percentage points. </p>
-        <p>Both runs used the same costs, risk limits and current constituent roster. Survivorship bias applies, and the filtered run’s approximate 95% expectancy range crosses zero. Nifty 50 price return was +40.68%.</p>
-      </section>
-      <section aria-labelledby="recent-sector-floor-title">
-        <h3 id="recent-sector-floor-title">Latest 250-session sector-floor comparison</h3>
-        <p>8 Dec 2025 to 10 Dec 2026 · Same Risk-on Stage-2 rules, EMA20 exit, costs and risk limits. Nifty 50 price return was −1.78%.</p>
-        <ReplayTable label="250-session comparison with and without the sector floor" rows={recentSectorFloorRows} />
-        <p>The sector floor reduced return by 3.01 percentage points. Closed-trade expectancy was slightly lower, and max drawdown improved by just 0.04 percentage points. Both runs lost money on closed trades. Open positions contributed ₹3,113.96 without the floor and −₹190.23 with it.</p>
-        <p>Swing Scan now opens on Plan ready across industries. Choose Leading contractions to apply the sector floor or All setups to clear the filters. Both runs use the current constituent roster, and both approximate 95% expectancy ranges cross zero.</p>
-      </section>
+      {sectorFloorWindows.map(window=><SectorFloorComparison key={window.dates.join(':')} window={window} />)}
+      <p>Swing Scan opens on Plan ready across industries. Choose Leading contractions to apply the sector floor or All setups to clear the filters.</p>
       <p>These dated research runs use the simulator version available when they were recorded. The short replay uses the current simulator and latest published snapshot.</p>
       <div className="controls">
         <label>Replay window
